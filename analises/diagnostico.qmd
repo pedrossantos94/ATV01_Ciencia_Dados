@@ -25,17 +25,16 @@ import pandas as pd
 
 pd.set_option("display.width", 120)
 
-# Puxa o último arquivo JSON baixado pelo ingest.py
-candidatos = sorted(Path("data/raw").glob("pncp_contratos_*.json"))
+# O ingest.py grava um arquivo JSON por dia de publicação em data/raw/pncp/
+candidatos = sorted(Path("data/raw/pncp").glob("*.json"))
 if not candidatos:
-    raise FileNotFoundError("Nenhum .json do PNCP em data/raw/.")
-ARQUIVO_BRUTO = str(candidatos[-1])
+    raise FileNotFoundError("Nenhum .json do PNCP em data/raw/pncp/.")
 
 con = duckdb.connect()
-print(f"Lendo: {ARQUIVO_BRUTO}")
+print(f"Lendo {len(candidatos)} arquivos diários: {candidatos[0].name} a {candidatos[-1].name}")
 
-# Carrega o JSON para a memória do DuckDB
-con.execute(f"CREATE TABLE contratos AS SELECT * FROM read_json_auto('{ARQUIVO_BRUTO}')")
+# Carrega todos os dias para a memória do DuckDB
+con.execute("CREATE TABLE contratos AS SELECT * FROM read_json_auto('data/raw/pncp/*.json', union_by_name = true)")
 ```
 
 ## 1. Perfil do arquivo bruto
@@ -54,8 +53,9 @@ perfil[["column_name", "column_type", "count", "approx_unique", "null_percentage
 # | label: duplicatas
 df = con.sql("SELECT * FROM contratos").df()
 
-# A chave do PNCP que não deveria repetir é o número de empenho/contrato
-CHAVE = "numeroContratoEmpenho"
+# Etapa 1 usava numeroContratoEmpenho, mas ele se repete entre órgãos diferentes.
+# A chave única do contrato no PNCP é o numeroControlePNCP.
+CHAVE = "numeroControlePNCP"
 
 # Cast para string previne o erro "unhashable type: 'dict'" causado 
 # pelos campos aninhados do JSON (ex: unidadeOrgao)
@@ -65,9 +65,10 @@ dup_chave = int(df.duplicated(subset=CHAVE).sum())
 print(f"Linhas totais: {len(df)}")
 print(f"Duplicadas por linha inteira: {dup_linha}")
 print(f"Duplicadas por chave ({CHAVE}): {dup_chave}")
+print(f"Repetições de numeroContratoEmpenho (não é chave): {int(df.duplicated(subset='numeroContratoEmpenho').sum())}")
 ```
 
-As duas contagens de duplicatas (por chave e linha inteira) coincidem, ou são inexistentes graças ao tratamento da API de origem. O dataset mantém sua integridade de chave.
+Não há linha repetida nem pela linha inteira nem pela chave `numeroControlePNCP`. **Correção da Etapa 1:** a versão anterior usava `numeroContratoEmpenho` como chave. Esse número se repete entre órgãos diferentes (cada órgão tem a sua numeração), e a deduplicação por ele apagava contratos legítimos. A chave passou a ser o `numeroControlePNCP`, que o próprio PNCP atribui a cada contrato.
 
 ```{python}
 # | label: dedup
@@ -102,7 +103,7 @@ padrao
 
 | coluna | % ausente / inválido | tipo (MCAR/MAR/MNAR) | estratégia | justificativa |
 |:---|---:|:---|:---|:---|
-| `valorGlobal` | ~0.4% | MCAR | Quarentena | A ausência ou valor nulo não concentra em itens específicos (a consulta não encontrou um `objetoContrato` com % muito distante do restante). Falhas aleatórias de digitação. |
+| `valorGlobal` | ~1,2% | MAR | Quarentena | Na coleta de agosto/2026, o valor zero ou negativo não se concentra num `objetoContrato` específico, mas, entre os contratos de saúde, aparece em municípios pequenos e médios e não aparece nos grandes. A ausência depende de uma variável observada (o porte), e por isso é MAR, e não falha aleatória. A quarentena guarda esses contratos com o motivo, e a exploração confere o efeito no per capita. |
 
 ## 4. Tratamento
 
