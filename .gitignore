@@ -5,3 +5,13 @@ __pycache__/
 data/raw/*
 !data/raw/.gitignore
 .ipynb_checkpoints/
+venv/
+data/trusted/
+data/quarentena/
+data/gold/
+analises/*.html
+analises/*.pdf
+analises/*_files/
+/.quarto/
+**/*.quarto_ipynb
+.Rhistory
