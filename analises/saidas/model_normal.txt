@@ -1,0 +1,21 @@
+contratos da trusted sem linha na dimensão:
+  data        0
+  municipio   0
+  fornecedor  0
+  categoria   0
+
+conferência das fatos contra a trusted:  trusted            gold
+  linhas de contratos                      29919           29919
+  valor global                     4481657023.54   4481657023.54
+
+fato agregada contra a fato atômica:      atômica        agregada
+  contratos                                 29919           29919
+  valor global                      4481657023.54   4481657023.54
+
+gravado em data/gold/:
+  dim_data            1857 linhas
+  dim_municipio       1949 linhas
+  dim_fornecedor      8015 linhas
+  dim_categoria         10 linhas
+  fato_contratos     29919 linhas
+  fato_municipio      1949 linhas

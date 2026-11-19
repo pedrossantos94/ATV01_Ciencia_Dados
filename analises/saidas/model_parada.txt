@@ -1,0 +1,8 @@
+contratos da trusted sem linha na dimensão:
+  data        6
+  municipio   0
+  fornecedor  0
+  categoria   0
+
+PAROU: há chave natural sem linha na dimensão (ver contagem acima)
+Nada foi gravado em data/gold/.
