@@ -1,18 +1,25 @@
+import hashlib
 import json
 import time
 import urllib.request
 import urllib.error
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 # 1. Configuração de Diretórios
 PROJECT_ROOT = Path(__file__).parent.parent
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
+PNCP_DIR = RAW_DIR / "pncp"
 META_DIR = RAW_DIR / ".meta"
 
+# Período coletado do PNCP: o mês inteiro de agosto/2026, pela data de publicação
+PNCP_INICIO = date(2026, 8, 1)
+PNCP_FIM = date(2026, 8, 31)
+TAMANHO_PAGINA = 500  # maior página que a API aceita
+
 def criar_diretorios():
-    """Garante que a pasta data/raw exista antes de salvar qualquer coisa."""
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    """Garante que as pastas de dados brutos existam antes de salvar qualquer coisa."""
+    PNCP_DIR.mkdir(parents=True, exist_ok=True)
     META_DIR.mkdir(parents=True, exist_ok=True)
 
 # === Módulo de Idempotência ===
@@ -27,10 +34,9 @@ def _carregar_checkpoint(nome_base):
 def _salvar_checkpoint(nome_base, caminho_arquivo, qtd_registros):
     """Salva um recibo (checkpoint) com Hash provando que o download já foi feito."""
     checkpoint_path = META_DIR / f".checkpoint_{nome_base}.json"
-    import hashlib
     sha256 = hashlib.sha256()
     sha256.update(caminho_arquivo.read_bytes())
-    
+
     dados = {
         "fonte": nome_base,
         "arquivo": str(caminho_arquivo),
@@ -38,112 +44,109 @@ def _salvar_checkpoint(nome_base, caminho_arquivo, qtd_registros):
         "total_registros": qtd_registros,
         "coletado_em": datetime.now().isoformat()
     }
-    
+
     with open(checkpoint_path, 'w', encoding='utf-8') as f:
         json.dump(dados, f, indent=2)
 
 # === Módulo de Coleta ===
+def baixar_json(url, max_retries=4):
+    """Baixa uma URL e devolve o JSON. Tenta de novo com espera crescente se falhar."""
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    retry_delay = 5
+    for tentativa in range(max_retries):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                if response.status == 204:  # o PNCP responde 204 quando não há registros
+                    return {}
+                return json.loads(response.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                raise  # erro do pedido (ex.: 400): tentar de novo não resolve
+            print(f"  erro {e.code}, nova tentativa em {retry_delay}s")
+        except Exception as e:
+            print(f"  erro {e}, nova tentativa em {retry_delay}s")
+        time.sleep(retry_delay)
+        retry_delay *= 2
+    raise RuntimeError(f"Falhou {max_retries} vezes: {url}")
+
 def coletar_ibge():
     """Consome a API do IBGE para obter a população de todos os municípios."""
-    url = "https://apisidra.ibge.gov.br/values/t/4709/n6/all/v/93/p/all"
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            if response.status == 200:
-                return json.loads(response.read().decode('utf-8'))
-    except Exception as e:
-        print(f"Erro ao acessar IBGE: {e}")
-        return None
+    return baixar_json("https://apisidra.ibge.gov.br/values/t/4709/n6/all/v/93/p/all")
 
-def coletar_pncp(ano):
-    """Consome a API do PNCP (Contratos) com paginação e backoff exponencial."""
+def coletar_pncp_dia(dia):
+    """Baixa todos os contratos publicados no PNCP num dia, página por página.
+    Devolve os contratos e o total que a API diz existir, para conferir a completude."""
     contratos = []
+    total_api = 0
     pagina = 1
-    tamanho_pagina = 50 
-    
-    data_inicial = f"{ano}0101"
-    data_final = f"{ano}1231"
+    d = dia.strftime("%Y%m%d")
 
     while True:
-        url = f"https://pncp.gov.br/api/consulta/v1/contratos?dataInicial={data_inicial}&dataFinal={data_final}&pagina={pagina}&tamanhoPagina={tamanho_pagina}"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        
-        max_retries = 3
-        retry_delay = 5
-        sucesso = False
-        
-        for tentativa in range(max_retries):
-            try:
-                with urllib.request.urlopen(req, timeout=30) as response:
-                    if response.status == 200:
-                        dados_pagina = json.loads(response.read().decode('utf-8'))
-                        itens = dados_pagina.get('data', []) if isinstance(dados_pagina, dict) else dados_pagina
-                        
-                        if not itens:
-                            return contratos 
-                            
-                        contratos.extend(itens)
-                        print(f"PNCP: Página {pagina} lida ({len(itens)} contratos)")
-                        sucesso = True
-                        
-                        if len(itens) < tamanho_pagina:
-                            return contratos 
-                        break 
-                        
-            except urllib.error.HTTPError as e:
-                if e.code >= 500:
-                    time.sleep(retry_delay)
-                    retry_delay *= 2
-                else:
-                    break
-            except Exception as e:
-                time.sleep(retry_delay)
-                retry_delay *= 2
-                
-        if not sucesso:
-            break
-            
-        time.sleep(2)
+        url = (f"https://pncp.gov.br/api/consulta/v1/contratos?dataInicial={d}&dataFinal={d}"
+               f"&pagina={pagina}&tamanhoPagina={TAMANHO_PAGINA}")
+        dados = baixar_json(url)
+        itens = dados.get('data', [])
+        total_api = dados.get('totalRegistros', 0)
+        contratos.extend(itens)
+
+        if pagina >= dados.get('totalPaginas', 0):
+            return contratos, total_api
         pagina += 1
-        
-        # Parada de segurança em 200 páginas (10.000 contratos)
-        if pagina > 200:
-            break
-            
-    return contratos
+        time.sleep(1)
+
+def coletar_pncp():
+    """Coleta o período dia a dia. Cada dia vira um arquivo e só ganha checkpoint
+    se a quantidade baixada bater com o total informado pela API."""
+    dia = PNCP_INICIO
+    incompletos = []
+    while dia <= PNCP_FIM:
+        fonte = f"pncp_{dia.isoformat()}"
+        if _carregar_checkpoint(fonte):
+            print(f"[SKIP] {fonte}: já coletado.")
+        else:
+            contratos, total_api = coletar_pncp_dia(dia)
+            caminho = PNCP_DIR / f"{dia.isoformat()}.json"
+            with open(caminho, 'w', encoding='utf-8') as f:
+                json.dump(contratos, f, ensure_ascii=False)
+
+            if len(contratos) == total_api:
+                _salvar_checkpoint(fonte, caminho, len(contratos))
+                print(f"PNCP {dia}: {len(contratos)} contratos (completo)")
+            else:
+                incompletos.append(dia)
+                print(f"PNCP {dia}: {len(contratos)} de {total_api} contratos (INCOMPLETO, sem checkpoint)")
+        dia += timedelta(days=1)
+
+    if incompletos:
+        print(f"\nDias incompletos: {[d.isoformat() for d in incompletos]}. Rode o ingest.py de novo.")
 
 def salvar_raw(dados, nome_base):
     if not dados:
         print(f"Nenhum dado para salvar em {nome_base}.")
         return None
-        
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     caminho = RAW_DIR / f"{nome_base}_{timestamp}.json"
-    
+
     with open(caminho, 'w', encoding='utf-8') as f:
         json.dump(dados, f, ensure_ascii=False, indent=2)
-        
+
     _salvar_checkpoint(nome_base, caminho, len(dados))
     return caminho
 
 def main():
     print("=== Iniciando Pipeline de Ingestão (Obtain) ===\n")
     criar_diretorios()
-    
+
     # --- Passo B: Coletar IBGE ---
     fonte_ibge = "ibge_populacao"
     if _carregar_checkpoint(fonte_ibge):
         print(f"[SKIP] Pulando {fonte_ibge}: Os dados já foram coletados anteriormente.")
     else:
         salvar_raw(coletar_ibge(), fonte_ibge)
-    
-    # --- Passo C: Coletar PNCP ---
-    ano_alvo = 2026
-    fonte_pncp = f"pncp_contratos_{ano_alvo}"
-    if _carregar_checkpoint(fonte_pncp):
-        print(f"[SKIP] Pulando {fonte_pncp}: Os dados já foram coletados anteriormente.")
-    else:
-        salvar_raw(coletar_pncp(ano_alvo), fonte_pncp)
-    
+
+    # --- Passo C: Coletar PNCP (um arquivo por dia em data/raw/pncp/) ---
+    coletar_pncp()
+
 if __name__ == "__main__":
     main()
