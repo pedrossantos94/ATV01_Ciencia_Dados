@@ -10,13 +10,25 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 TRUSTED_DIR = PROJECT_ROOT / "data" / "trusted"
 QUARENTENA_DIR = PROJECT_ROOT / "data" / "quarentena"
 
+# Palavras que marcam um contrato como de saúde no objetoContrato
+PALAVRAS_SAUDE = ["saúde", "saude", "médico", "medico", "hospital", "clínica", "remédio", "medicamento", "ambulância", "reagente"]
+PADRAO_SAUDE = "|".join(PALAVRAS_SAUDE)
+
 # === 1. O Contrato de Dados ===
 # Garante que nenhum dado seja salvo se não atender às expectativas estritas da análise.
 CONTRATO = DataFrameSchema(
     columns={
+        # Chave do contrato: o numeroContratoEmpenho se repete entre órgãos (Etapa 1 usava ele)
+        "numeroControlePNCP": Column(str, unique=True, nullable=False),
         "numeroContratoEmpenho": Column(str, nullable=False),
+        "dataAssinatura": Column("datetime64[ns]", nullable=False),
+        "dataPublicacao": Column("datetime64[ns]", nullable=False),
         "codigoIbge": Column(str, nullable=False),
+        "municipio": Column(str, nullable=False),
+        "uf": Column(str, nullable=False),
+        "niFornecedor": Column(str, nullable=False),
         "nomeRazaoSocialFornecedor": Column(str, nullable=False),
+        "categoria": Column(str, nullable=False),
         "objetoContrato": Column(str, nullable=False),
         
         "valorGlobal": Column(
@@ -45,12 +57,19 @@ CONTRATO = DataFrameSchema(
 )
 
 def carregar_dados():
-    """Lê os últimos JSONs intocados na camada Raw."""
-    arq_pncp = sorted(RAW_DIR.glob("pncp_contratos_*.json"))[-1]
+    """Lê os JSONs intocados na camada Raw (PNCP: um arquivo por dia)."""
     arq_ibge = sorted(RAW_DIR.glob("ibge_populacao_*.json"))[-1]
-    
-    with open(arq_pncp, 'r', encoding='utf-8') as f:
-        df_pncp = pd.DataFrame(json.load(f))
+
+    # O mês inteiro não cabe com folga na memória como DataFrame; cada dia é lido
+    # e já reduzido aos contratos de saúde antes de juntar.
+    partes = []
+    for arq in sorted((RAW_DIR / "pncp").glob("*.json")):
+        with open(arq, 'r', encoding='utf-8') as f:
+            df_dia = pd.DataFrame(json.load(f))
+        if not df_dia.empty:
+            partes.append(df_dia[df_dia['objetoContrato'].str.lower().str.contains(PADRAO_SAUDE, na=False)])
+    df_pncp = pd.concat(partes, ignore_index=True)
+
     with open(arq_ibge, 'r', encoding='utf-8') as f:
         df_ibge = pd.DataFrame(json.load(f))
         
@@ -62,13 +81,21 @@ def carregar_dados():
 
 def higienizar(df_pncp, df_ibge):
     """Cruza as tabelas, limpa o texto e calcula a métrica (Feature Engineering)."""
-    # 1. Filtro: Manter apenas itens relacionados à saúde
-    palavras = ["saúde", "saude", "médico", "medico", "hospital", "clínica", "remédio", "medicamento", "ambulância", "reagente"]
-    padrao = "|".join(palavras)
-    df_saude = df_pncp[df_pncp['objetoContrato'].str.lower().str.contains(padrao, na=False)].copy()
-    
-    # 2. Extrai IBGE e cruza as bases
+    # 1. Filtro: os contratos de saúde já foram separados em carregar_dados()
+    df_saude = df_pncp.copy()
+
+    # 1b. Filtro: manter só órgãos municipais (esferaId "M"). Contrato estadual ou federal
+    # sediado na capital não é gasto da prefeitura e inflava o per capita das capitais.
+    df_saude['esfera'] = df_saude['orgaoEntidade'].apply(lambda x: x.get('esferaId') if isinstance(x, dict) else None)
+    df_saude = df_saude[df_saude['esfera'] == 'M'].copy()
+
+    # 2. Extrai os campos aninhados e cruza as bases
     df_saude['codigoIbge'] = df_saude['unidadeOrgao'].apply(lambda x: x.get('codigoIbge') if isinstance(x, dict) else None)
+    df_saude['municipio'] = df_saude['unidadeOrgao'].apply(lambda x: x.get('municipioNome') if isinstance(x, dict) else None)
+    df_saude['uf'] = df_saude['unidadeOrgao'].apply(lambda x: x.get('ufSigla') if isinstance(x, dict) else None)
+    df_saude['categoria'] = df_saude['categoriaProcesso'].apply(lambda x: x.get('nome') if isinstance(x, dict) else None)
+    df_saude['dataAssinatura'] = pd.to_datetime(df_saude['dataAssinatura'])
+    df_saude['dataPublicacao'] = pd.to_datetime(df_saude['dataPublicacaoPncp']).dt.normalize()
     df_merge = df_saude.merge(df_ibge[['codigoIbge', 'populacao_cidade']], on='codigoIbge', how='left')
     df_merge['populacao_cidade'] = df_merge['populacao_cidade'].fillna(0)
     
@@ -87,7 +114,9 @@ def higienizar(df_pncp, df_ibge):
         0.0
     )
     
-    colunas = ["numeroContratoEmpenho", "codigoIbge", "nomeRazaoSocialFornecedor", "objetoContrato", "valorGlobal", "populacao_cidade", "porte_municipio", "valor_per_capita"]
+    colunas = ["numeroControlePNCP", "numeroContratoEmpenho", "dataAssinatura", "dataPublicacao", "codigoIbge", "municipio", "uf",
+               "niFornecedor", "nomeRazaoSocialFornecedor", "categoria", "objetoContrato",
+               "valorGlobal", "populacao_cidade", "porte_municipio", "valor_per_capita"]
     return df_merge[colunas].copy()
 
 def tratar_e_validar(df_limpo):
