@@ -1,0 +1,331 @@
+---
+title: "Exploração da camada trusted"
+subtitle: "Introdução à Ciência de Dados · Etapa 2"
+author: "José Pedro Santos e Gabriel Bezerra Silva"
+date: today
+lang: pt-BR
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+---
+
+```{python}
+# | label: setup
+from pathlib import Path
+
+import duckdb
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+pd.set_option("display.width", 120)
+con = duckdb.connect()
+con.execute("CREATE TABLE trusted AS SELECT * FROM 'data/trusted/contratos_saude.parquet'")
+con.sql("SELECT COUNT(*) AS contratos, MIN(dataPublicacao) AS primeira_publicacao, MAX(dataPublicacao) AS ultima_publicacao FROM trusted").df()
+```
+
+## 1. A parte guardada
+
+A coleta cobre os contratos **publicados no PNCP em agosto de 2026**, o mês inteiro, conferido dia a dia contra o total da API. O dado tem data, então o corte é por tempo: **os contratos publicados de 25 a 31/08/2026 ficam guardados**, a última semana completa do mês, cerca de 22% dos contratos. A exploração usa os publicados de 1 a 24/08. É a parte guardada que vai confirmar ou derrubar a tabela de hipóteses na Etapa 3.
+
+O corte usa a data de **publicação**, e não a de assinatura, porque é por ela que a coleta foi feita. Assim, cada dia de publicação fica inteiro de um lado só. Uma semana inteira, de segunda a domingo, evita que o corte caia no meio de um ciclo semanal de publicações.
+
+Daqui em diante, toda consulta passa pelas views abaixo, que excluem a parte guardada:
+
+- `contratos`: um contrato por linha, sem a parte guardada;
+- `municipios`: um município por linha, com o total contratado e o valor per capita (soma dos contratos ÷ população).
+
+```{python}
+# | label: views
+CORTE = "2026-08-25"
+
+con.execute(f"""
+CREATE VIEW contratos AS
+SELECT * FROM trusted WHERE dataPublicacao < DATE '{CORTE}'
+""")
+
+con.execute("""
+CREATE VIEW municipios AS
+SELECT codigoIbge, municipio, uf, porte_municipio, populacao_cidade,
+       COUNT(*) AS contratos,
+       SUM(valorGlobal) AS valor_total,
+       SUM(valorGlobal) / populacao_cidade AS valor_per_capita
+FROM contratos
+GROUP BY codigoIbge, municipio, uf, porte_municipio, populacao_cidade
+""")
+
+con.sql("""
+SELECT (SELECT COUNT(*) FROM contratos) AS contratos_explorados,
+       (SELECT COUNT(*) FROM trusted) - (SELECT COUNT(*) FROM contratos) AS contratos_guardados,
+       (SELECT COUNT(*) FROM municipios) AS municipios
+""").df()
+```
+
+O per capita da view `municipios` é calculado como **razão das somas** (total contratado pelo município ÷ população), e não como soma do `valor_per_capita` de cada contrato, que é uma razão e não se soma.
+
+## 2. Perguntas, escritas antes das consultas
+
+| # | Pergunta | Colunas | Expectativa |
+|:-|:--|:--|:--|
+| P1 | Municípios pequenos contratam mais saúde por habitante que médios e grandes? | `valorGlobal`, `populacao_cidade`, `porte_municipio`, `codigoIbge` | Sim: o per capita mediano dos pequenos fica bem acima do dos médios, e o dos médios acima do dos grandes. |
+| P2 | A diferença vem de contratos mais caros ou de mais contratos por habitante? | `valorGlobal`, `porte_municipio`, contagem de contratos, `populacao_cidade` | Contratos por habitante muito maior nos pequenos; o valor mediano de cada contrato menor que nos grandes. |
+| P3 | O que se contrata muda com o porte? | `categoria`, `porte_municipio`, `valorGlobal` | Nos pequenos, "Compras" (medicamentos, insumos) pesa mais no valor; nos médios e grandes, "Serviços" e "Serviços de Saúde" pesam mais. |
+
+## 3. Varredura
+
+### 3.1 Cada coluna sozinha
+
+```{python}
+# | label: uma-coluna-numericas
+con.sql("""
+SELECT 'valorGlobal' AS coluna, MIN(valorGlobal) AS minimo, MEDIAN(valorGlobal) AS mediana,
+       AVG(valorGlobal) AS media, MAX(valorGlobal) AS maximo FROM contratos
+UNION ALL
+SELECT 'populacao_cidade', MIN(populacao_cidade), MEDIAN(populacao_cidade),
+       AVG(populacao_cidade), MAX(populacao_cidade) FROM municipios
+""").df()
+```
+
+Histogramas do valor dos contratos e da população dos municípios. Os dois usam eixo em escala logarítmica, porque os valores vão de alguns reais a milhões.
+
+```{python}
+# | label: histogramas
+valores = con.sql("SELECT valorGlobal FROM contratos").df()["valorGlobal"]
+populacoes = con.sql("SELECT populacao_cidade FROM municipios").df()["populacao_cidade"]
+
+fig, eixos = plt.subplots(1, 2, figsize=(10, 4))
+eixos[0].hist(valores, bins=np.logspace(0, 8, 40))
+eixos[0].set_xscale("log")
+eixos[0].set_title("Valor do contrato (R$)")
+eixos[0].set_ylabel("contratos")
+eixos[1].hist(populacoes, bins=np.logspace(3, 7.5, 30))
+eixos[1].set_xscale("log")
+eixos[1].set_title("População do município")
+eixos[1].set_ylabel("municípios")
+plt.show()
+```
+
+```{python}
+# | label: uma-coluna-categoricas
+print(con.sql("SELECT porte_municipio, COUNT(*) AS contratos FROM contratos GROUP BY 1 ORDER BY 2 DESC").df(), "\n")
+print(con.sql("SELECT categoria, COUNT(*) AS contratos FROM contratos GROUP BY 1 ORDER BY 2 DESC").df(), "\n")
+print(con.sql("SELECT uf, COUNT(*) AS contratos FROM contratos GROUP BY 1 ORDER BY 2 DESC LIMIT 10").df(), "\n")
+print(con.sql("SELECT CASE WHEN dataAssinatura >= DATE '2026-08-01' THEN 'agosto/2026' WHEN dataAssinatura >= DATE '2026-01-01' THEN 'jan a jul/2026' ELSE 'antes de 2026' END AS assinatura, COUNT(*) AS contratos FROM contratos GROUP BY 1 ORDER BY 1").df(), "\n")
+print(con.sql("SELECT isodow(dataPublicacao) AS dia_semana_publicacao, COUNT(*) AS contratos FROM contratos GROUP BY 1 ORDER BY 1").df())
+```
+
+O que chama atenção:
+
+- O `valorGlobal` é muito assimétrico: a média fica muito acima da mediana, puxada por poucos contratos grandes. Por isso as comparações abaixo usam a **mediana**.
+- A maioria dos contratos é de municípios pequenos, o que é coerente com o Brasil ter muito mais municípios pequenos.
+- Publicado em agosto não quer dizer assinado em agosto: cerca de três quartos foram assinados no próprio mês, e o resto antes, alguns ainda em 2021. O per capita mede o que foi **publicado** no mês.
+- Quase nada é publicado nos fins de semana.
+
+### 3.2 P1: per capita por porte
+
+Antes de comparar, a cobertura: quantos municípios de cada porte aparecem no dado, contra quantos existem no Brasil (Censo 2022). Município sem contrato publicado no período não entra na view `municipios`.
+
+```{python}
+# | label: p1-cobertura
+# Municípios do Brasil por porte, a partir da população do IBGE
+ibge = pd.read_json(sorted(Path("data/raw").glob("ibge_populacao_*.json"))[-1])
+ibge = ibge[ibge["V"].str.isnumeric()]
+populacao = ibge["V"].astype(int)
+ibge["porte_municipio"] = "Pequeno"
+ibge.loc[populacao >= 50000, "porte_municipio"] = "Médio"
+ibge.loc[populacao >= 500000, "porte_municipio"] = "Grande"
+no_brasil = ibge["porte_municipio"].value_counts()
+
+# Municípios que aparecem no dado explorado
+no_dado = con.sql("SELECT porte_municipio, COUNT(*) AS n FROM municipios GROUP BY 1").df().set_index("porte_municipio")["n"]
+
+cobertura = pd.DataFrame({"no_brasil": no_brasil, "no_dado": no_dado})
+cobertura["pct_coberto"] = (100 * cobertura["no_dado"] / cobertura["no_brasil"]).round(1)
+cobertura
+```
+
+Duas colunas: o per capita do município contra o porte.
+
+```{python}
+# | label: p1-duas-colunas
+con.sql("""
+SELECT porte_municipio, COUNT(*) AS municipios,
+       ROUND(MEDIAN(valor_per_capita), 2) AS per_capita_mediano,
+       ROUND(QUANTILE_CONT(valor_per_capita, 0.25), 2) AS q1,
+       ROUND(QUANTILE_CONT(valor_per_capita, 0.75), 2) AS q3
+FROM municipios GROUP BY 1 ORDER BY per_capita_mediano DESC
+""").df()
+```
+
+O mesmo em boxplot, com o eixo em escala logarítmica:
+
+```{python}
+# | label: p1-boxplot
+m = con.sql("SELECT porte_municipio, valor_per_capita FROM municipios").df()
+m.boxplot(column="valor_per_capita", by="porte_municipio", figsize=(6, 4))
+plt.yscale("log")
+plt.title("Valor contratado por habitante, por município")
+plt.suptitle("")
+plt.xlabel("porte")
+plt.ylabel("R$ por habitante")
+plt.show()
+```
+
+Terceira coluna: a UF. Se o padrão aparecer dentro de uma mesma UF, ele não é só efeito da região.
+
+```{python}
+# | label: p1-terceira-coluna
+con.sql("""
+SELECT uf, porte_municipio, COUNT(*) AS municipios,
+       ROUND(MEDIAN(valor_per_capita), 2) AS per_capita_mediano
+FROM municipios
+WHERE uf IN (SELECT uf FROM municipios GROUP BY uf ORDER BY COUNT(*) DESC LIMIT 5)
+GROUP BY ALL ORDER BY uf, porte_municipio
+""").df()
+```
+
+Tabela cruzada: per capita mediano, porte nas linhas, as cinco UFs com mais municípios nas colunas.
+
+```{python}
+# | label: p1-cruzada
+m = con.sql("""
+SELECT * FROM municipios
+WHERE uf IN (SELECT uf FROM municipios GROUP BY uf ORDER BY COUNT(*) DESC LIMIT 5)
+""").df()
+pd.pivot_table(m, index="porte_municipio", columns="uf", values="valor_per_capita", aggfunc="median").round(2)
+```
+
+### 3.3 P2: contratos mais caros ou mais contratos?
+
+Duas colunas: valor de cada contrato contra o porte.
+
+```{python}
+# | label: p2-duas-colunas
+con.sql("""
+SELECT porte_municipio, COUNT(*) AS contratos,
+       ROUND(MEDIAN(valorGlobal), 2) AS valor_mediano_contrato
+FROM contratos GROUP BY 1 ORDER BY 1
+""").df()
+```
+
+```{python}
+# | label: p2-boxplot
+c = con.sql("SELECT porte_municipio, valorGlobal FROM contratos").df()
+c.boxplot(column="valorGlobal", by="porte_municipio", figsize=(6, 4))
+plt.yscale("log")
+plt.title("Valor de cada contrato")
+plt.suptitle("")
+plt.xlabel("porte")
+plt.ylabel("R$")
+plt.show()
+```
+
+Terceira coluna: a população, para medir contratos por 10 mil habitantes no município.
+
+```{python}
+# | label: p2-terceira-coluna
+con.sql("""
+SELECT porte_municipio, COUNT(*) AS municipios,
+       ROUND(MEDIAN(contratos * 10000.0 / populacao_cidade), 2) AS contratos_por_10mil_hab,
+       ROUND(MEDIAN(valor_total / contratos), 2) AS valor_medio_contrato_mediano
+FROM municipios GROUP BY 1 ORDER BY 1
+""").df()
+```
+
+Tabela cruzada: quantidade de municípios por porte e por faixa de contratos.
+
+```{python}
+# | label: p2-cruzada
+m = con.sql("SELECT porte_municipio, contratos FROM municipios").df()
+m["faixa_contratos"] = pd.cut(m["contratos"], bins=[0, 1, 3, 10, 1000], labels=["1", "2 a 3", "4 a 10", "mais de 10"])
+pd.crosstab(m["porte_municipio"], m["faixa_contratos"])
+```
+
+### 3.4 P3: o que se contrata, por porte
+
+Duas colunas: contratos e valor por categoria dentro de cada porte (os percentuais estão na tabela cruzada, mais abaixo).
+
+```{python}
+# | label: p3-duas-colunas
+con.sql("""
+SELECT porte_municipio, categoria, COUNT(*) AS contratos,
+       ROUND(SUM(valorGlobal), 2) AS valor_total
+FROM contratos GROUP BY porte_municipio, categoria ORDER BY porte_municipio, valor_total DESC
+""").df()
+```
+
+Terceira coluna: o valor mediano do contrato em cada categoria e porte.
+
+```{python}
+# | label: p3-terceira-coluna
+con.sql("""
+SELECT porte_municipio, categoria, COUNT(*) AS contratos,
+       ROUND(MEDIAN(valorGlobal), 2) AS valor_mediano
+FROM contratos WHERE categoria IN ('Compras', 'Serviços', 'Serviços de Saúde')
+GROUP BY ALL ORDER BY categoria, porte_municipio
+""").df()
+```
+
+Tabela cruzada: percentual do valor contratado, porte nas linhas e categoria nas colunas.
+
+```{python}
+# | label: p3-cruzada
+c = con.sql("SELECT porte_municipio, categoria, valorGlobal FROM contratos").df()
+fatias = (pd.crosstab(c["porte_municipio"], c["categoria"], values=c["valorGlobal"], aggfunc="sum", normalize="index") * 100).round(1)
+fatias
+```
+
+Em gráfico de barras, só com as três categorias principais:
+
+```{python}
+# | label: p3-barras
+fatias[["Compras", "Serviços", "Serviços de Saúde"]].plot(kind="bar", figsize=(7, 4))
+plt.title("Fatia do valor contratado por categoria")
+plt.xlabel("porte")
+plt.ylabel("% do valor do porte")
+plt.xticks(rotation=0)
+plt.legend(title="categoria", bbox_to_anchor=(1, 1), loc="upper left")
+plt.show()
+```
+
+## 4. A quarentena relida
+
+```{python}
+# | label: quarentena
+# Só a quarentena do período explorado; a da parte guardada continua guardada
+q = con.sql(f"SELECT * FROM 'data/quarentena/rejeitados.parquet' WHERE dataPublicacao < DATE '{CORTE}'").df()
+print(f"{len(q)} contratos na quarentena, no período explorado")
+q.groupby(["motivo", "porte_municipio"]).size().to_frame("contratos")
+```
+
+Os contratos da quarentena têm `valorGlobal` zero ou negativo e ficaram fora da exploração. **Quase todos são de municípios pequenos, alguns de médios, e nenhum de grandes.** Como o valor deles é zero ou negativo, deixá-los de fora só pode aumentar o per capita, e não diminuir. O efeito sobre a mediana é pequeno, porque são poucos perto dos contratos de cada porte, mas ele empurra para cima justamente os pequenos.
+
+## O que a varredura mostrou
+
+- **Cobertura:** aparecem no período explorado 34 dos 41 municípios grandes, 359 dos 616 médios e 1.356 dos 4.913 pequenos (cerca de 28%). A comparação da P1 é entre municípios **que publicaram algum contrato de saúde no período**, e os pequenos são os mais filtrados por isso.
+- **P1:** a expectativa não se confirmou como escrita. O per capita mediano dos pequenos (R\$ 11,40 por habitante) fica acima do dos médios (R\$ 7,56), mas longe de "muito acima", e quase igual ao dos grandes (R\$ 10,69). A dispersão é enorme em todos os portes: nos pequenos, metade dos municípios fica entre R\$ 3,75 e R\$ 44,52. Dentro das UFs, o padrão nem sempre se mantém: em MG, RS e SP o pequeno fica acima do médio; no PR e em SC, abaixo.
+- **P2:** a expectativa se confirmou. O contrato típico dos pequenos é muito mais barato (mediana de R\$ 1,4 mil, contra R\$ 6,6 mil nos médios e R\$ 65 mil nos grandes). Em compensação, eles têm muito mais contratos por habitante (2,8 por 10 mil habitantes, contra 0,37 nos médios e 0,06 nos grandes).
+- **P3:** a expectativa se confirmou. "Compras" responde por 45% do valor nos pequenos, 25% nos médios e 12% nos grandes. Nos grandes, quem domina é "Serviços" (59%).
+- **A Etapa 1 enganava:** com a coleta de seis dias de janeiro, o per capita dos pequenos parecia cinco vezes o dos médios. Com o mês completo, a vantagem caiu para cerca de 1,5 vez.
+
+## 5. Hipóteses a confirmar
+
+Cada previsão foi escrita para ser conferida na parte guardada (contratos publicados de 25 a 31/08/2026), sem olhar para ela agora.
+
+| # | Hipótese | Previsão para a parte guardada |
+|:-|:--|:--|
+| H1 | Pequenos contratam um pouco mais de saúde por habitante que médios (P1) | O per capita mediano dos pequenos fica acima do dos médios, mas **menos** que o dobro. Contra os grandes não há previsão: a diferença explorada é pequena e há poucos grandes. |
+| H2 | A diferença vem do número de contratos, não do valor de cada um (P2) | Os pequenos têm mais contratos por 10 mil habitantes que os médios e os grandes, e o valor mediano de cada contrato **não** é maior nos pequenos. |
+| H3 | Compras pesam mais nos pequenos (P3) | A fatia de "Compras" no valor contratado cai com o porte: maior nos pequenos, depois nos médios, menor nos grandes. |
+
+## 6. Perguntas para depois
+
+- O per capita só cobre municípios que aparecem na coleta. Contando como zero os 72% dos pequenos sem contrato no período, a mediana dos pequenos seria zero. Qual é a comparação justa: só quem contratou, ou todos?
+- Um mês é pouco para um município pequeno, que pode fazer uma compra grande num mês e nenhuma no seguinte. Um período de vários meses mudaria o retrato?
+- A busca por palavra-chave no `objetoContrato` pode pegar contratos que não são de saúde (por exemplo, "uniforme para a secretaria de saúde").
+- Consórcios intermunicipais de saúde contratam em nome de vários municípios e não entram no cálculo por município.
+- Os mesmos fornecedores atendem pequenos e grandes? Os preços unitários são comparáveis?
