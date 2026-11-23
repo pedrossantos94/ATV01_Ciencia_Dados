@@ -9,7 +9,7 @@ format:
     toc: true
     code-fold: false
     embed-resources: true
-  pdf:
+  typst:
     toc: true
 execute:
   echo: true

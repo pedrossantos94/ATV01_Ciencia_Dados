@@ -22,7 +22,7 @@ uv run quarto render analises/exploracao.qmd
 uv run python src/model.py
 ```
 
-O Quarto vem instalado pelo `uv sync` (pacote `quarto-cli`), então não é preciso instalá-lo à parte. Para gerar o PDF do diagnóstico é preciso uma instalação de LaTeX (`uv run quarto install tinytex`); para só o HTML, use `--to html`.
+O Quarto vem instalado pelo `uv sync` (pacote `quarto-cli`), então não é preciso instalá-lo à parte. Os PDFs são gerados com Typst, que já vem com o Quarto, então não é preciso instalar LaTeX.
 
 `data/raw/` não vai para o repositório, então o `ingest.py` baixa tudo de novo. Ele coleta todos os contratos publicados no PNCP em **agosto de 2026** (cerca de 180 mil contratos, uns 310 MB), um arquivo por dia em `data/raw/pncp/`. Isso leva de 30 a 40 minutos. Cada dia é conferido contra o total informado pela API e só ganha checkpoint (`data/raw/.meta/`) se estiver completo. Se a coleta cair ou algum dia ficar incompleto, basta rodar o `ingest.py` de novo: ele pula os dias já completos. Contratos publicados com atraso podem fazer uma recoleta trazer números um pouco diferentes dos do relatório.
 
