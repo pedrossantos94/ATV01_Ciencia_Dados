@@ -1,0 +1,255 @@
+---
+title: "Municípios pequenos compram saúde sem escala"
+lang: pt-BR
+format:
+  typst:
+    papersize: a4
+    margin:
+      x: 2.5cm
+      y: 2.2cm
+    mainfont: "Libertinus Serif"
+    fontsize: 11pt
+    include-in-header:
+      text: |
+        #show heading: set text(hyphenate: false)
+        #show table: set par(justify: false)
+        #show table: set text(size: 9.5pt, hyphenate: false)
+        #show figure.caption: set text(size: 9.5pt)
+execute:
+  echo: false
+  warning: false
+---
+
+```{python}
+#| label: setup
+#| output: false
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from IPython.display import Markdown
+
+sys.path.insert(0, "src")
+from catalogo import conferir, consulta, formatar
+
+# Todo número vem do catálogo ou do resultado do analise.py; aqui não há fórmula de métrica.
+serie = conferir()
+JULHO, AGOSTO = serie.index[-2], serie.index[-1]
+PORTES = ["Pequeno", "Médio", "Grande"]
+AZUL, CINZA = "#2a78d6", "#b5b3ab"
+DESTAQUE = {"Pequeno": AZUL, "Médio": CINZA, "Grande": CINZA}
+
+# Municípios que existem no Brasil em cada porte (Censo 2022), contados na exploração
+NO_BRASIL = {"Pequeno": 4913, "Médio": 616, "Grande": 41}
+
+
+def por_porte(metrica, mes=AGOSTO, recorte="TRUE"):
+    df = consulta(metrica, ["mes", "porte"], recorte)
+    return df[df["mes"] == mes].set_index("porte")[metrica]
+
+
+def t(metrica, porte=None, mes=AGOSTO, casas=None, recorte="TRUE"):
+    """O valor de uma métrica, escrito para o leitor."""
+    valor = serie.loc[mes, metrica] if porte is None else por_porte(metrica, mes, recorte)[porte]
+    return formatar(valor, metrica, casas)
+
+
+def barras(metrica, casas, recorte="TRUE"):
+    """Barras horizontais por porte, em agosto, com só o pequeno em cor."""
+    v = por_porte(metrica, recorte=recorte).reindex(PORTES[::-1])
+    fig, ax = plt.subplots(figsize=(6.3, 1.55))
+    ax.barh(v.index, v, color=[DESTAQUE[p] for p in v.index], height=0.62)
+    for i, (porte, x) in enumerate(v.items()):
+        ax.text(x + v.max() * 0.012, i, formatar(x, metrica, casas), va="center", fontsize=10,
+                color="#1c1c1a", fontweight="bold" if porte == "Pequeno" else "normal")
+    ax.set_xlim(0, v.max() * 1.16)
+    ax.xaxis.set_visible(False)
+    ax.tick_params(axis="y", length=0, labelsize=10)
+    ax.spines[["top", "right", "bottom"]].set_visible(False)
+    ax.spines["left"].set_color("#d0cec6")
+    plt.tight_layout(pad=0.3)
+    plt.show()
+
+
+FORMAL = "instrumento = 'Contrato (termo inicial)'"
+
+# Hipóteses conferidas na parte guardada (src/analise.py)
+h = pd.read_csv("analises/saidas/hipoteses.csv")
+guardada = h[h["parte"] == "guardada"].set_index("comparacao")
+H1 = guardada.loc["per capita mediano, Pequeno ÷ Médio"]
+H2Q = guardada.loc["contratos por 10 mil hab. (mediana), Pequeno ÷ Médio"]
+H2V = guardada.loc["valor mediano do contrato (R$), Pequeno − Médio"]
+
+
+def n(x, casas=2):
+    return f"{x:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+# Os títulos são fixos. Se o dado mudar e um deles deixar de ser verdade, a renderização para aqui.
+assert t("razao_per_capita", casas=1) == "1,6 vez"
+valor_formal = por_porte("valor_mediano_contrato", recorte=FORMAL)
+assert 41_500 <= valor_formal["Pequeno"] < 42_500 and 58_500 <= valor_formal["Médio"] < 59_500
+contratos = por_porte("contratos_municipio_mediano")
+assert (contratos["Pequeno"], contratos["Médio"]) == (3, 4)
+gente = por_porte("populacao_mediana")
+assert 7 < gente["Médio"] / gente["Pequeno"] < 8
+assert t("razao_contratos_10mil", casas=0) == "7 vezes"
+assert H2Q["veredito"] == H2V["veredito"] == "confirmada" and H1["veredito"] == "os dados não decidem"
+```
+
+```{python}
+#| label: capa
+#| output: asis
+# As matrículas ficam fora do repositório, que é público. O arquivo local tem uma linha por
+# integrante, "Nome (matrícula)"; sem ele, saem só os nomes.
+arquivo = Path("analises/integrantes.txt")
+nomes = (arquivo.read_text(encoding="utf-8").split("\n") if arquivo.exists()
+         else ["José Pedro Santos dos Santos", "Gabriel Bezerra Silva"])
+linhas = ["Introdução à Ciência de Dados · Prof. Dr. Josenildo Silva · IFMA",
+          "Atividade prática da Etapa 3: da gold ao cliente",
+          " · ".join(x.strip() for x in nomes if x.strip()), "21 de dezembro de 2026"]
+print("```{=typst}\n#block(width: 100%)[#set align(center)\n#set par(leading: 0.6em, justify: false)\n" + " \\\n".join(linhas) + "]\n#v(0.4em)\n```")
+```
+
+## Resumo
+
+*Para a coordenação de apoio aos municípios da Secretaria Estadual de Saúde.*
+
+**O município pequeno contrata mais saúde por habitante que o médio porque divide quase os mesmos contratos por muito menos gente, e não porque cada contrato é maior. Testem a compra conjunta com um grupo de municípios pequenos antes de ampliar.**
+
+Em agosto de 2026, o município típico com menos de 50 mil habitantes contratou `{python} Markdown(t("per_capita_mediano", "Pequeno").replace("$", "\\$"))` de saúde por habitante, contra `{python} Markdown(t("per_capita_mediano", "Médio").replace("$", "\\$"))` no município médio, de 50 mil a menos de 500 mil. Os dois publicaram quase o mesmo número de contratos. O que muda é por quantas pessoas cada contrato se divide.
+
+Os números vêm de `{python} t("num_contratos")` contratos de saúde que as prefeituras publicaram no Portal Nacional de Contratações Públicas (PNCP) no mês, e da população do Censo 2022. "Típico" é sempre a mediana, o município ou o contrato do meio da fila, porque poucos contratos enormes distorcem a média.
+
+## O município pequeno contratou 1,6 vez o valor por habitante do médio
+
+```{python}
+#| label: fig-per-capita
+#| fig-cap: "Valor contratado em saúde por habitante no município típico de cada porte, agosto de 2026."
+barras("per_capita_mediano", 2)
+```
+
+Em julho a razão foi a mesma, `{python} t("razao_per_capita", mes=JULHO, casas=1)`. A diferença também apareceu na última semana de agosto, que ficou guardada para conferir o que o resto do mês sugeriu: `{python} n(H1["observada"])` vez, com intervalo de 95% de `{python} n(H1["ic_baixo"])` a `{python} n(H1["ic_alto"])`. O intervalo está todo acima de 1, então o pequeno contrata mais. Mas ele passa de 2, e os dados não decidem se a diferença chega ao dobro.
+
+Os municípios grandes aparecem só como contexto. São `{python} t("municipios_com_contrato", "Grande")`, e o valor típico deles oscila demais: foi de `{python} Markdown(t("per_capita_mediano", "Grande", JULHO).replace("$", "\\$"))` em julho para `{python} Markdown(t("per_capita_mediano", "Grande").replace("$", "\\$"))` em agosto.
+
+## O contrato não é maior: R\$ 42 mil no pequeno, R\$ 59 mil no médio
+
+```{python}
+#| label: fig-valor
+#| fig-cap: "Valor do contrato formal típico em cada porte, agosto de 2026. Sem empenhos e outros registros."
+barras("valor_mediano_contrato", 0, FORMAL)
+```
+
+Se o pequeno gastasse mais por habitante por assinar contratos maiores, a barra dele seria a mais longa. É a mais curta. O gráfico conta só contratos formais, a comparação mais exigente. Com empenhos e outros registros, que são a maior parte do que os pequenos publicam, a distância cresce: `{python} Markdown(t("valor_mediano_contrato", "Pequeno", casas=0).replace("$", "\\$"))` contra `{python} Markdown(t("valor_mediano_contrato", "Médio", casas=0).replace("$", "\\$"))`. Na semana guardada, contando todos os registros, o contrato do pequeno também valeu menos, e a sorte dificilmente explicaria a diferença (p ≤ 0,001).
+
+## O pequeno fez 3 contratos, e o médio, 4, para sete vezes mais gente
+
+```{python}
+#| label: fig-contratos
+#| fig-cap: "Contratos de saúde publicados no mês pelo município típico de cada porte, agosto de 2026."
+barras("contratos_municipio_mediano", 0)
+```
+
+O pequeno típico tem `{python} t("populacao_mediana", "Pequeno")` habitantes, e o médio, `{python} t("populacao_mediana", "Médio")`. Se a compra acompanhasse o tamanho, o pequeno faria uma fração dos contratos do médio. Ele faz quase o mesmo número. É o que se espera se toda prefeitura, seja qual for o tamanho, tiver de contratar medicamento, exame e manutenção. O resultado foi igual em julho: `{python} t("contratos_municipio_mediano", "Pequeno", JULHO, 0)` e `{python} t("contratos_municipio_mediano", "Médio", JULHO, 0)`.
+
+## Por habitante, isso dá 7 vezes os contratos do médio
+
+```{python}
+#| label: fig-por-habitante
+#| fig-cap: "Contratos de saúde por 10 mil habitantes no município típico de cada porte, agosto de 2026."
+barras("contratos_10mil_mediano", 2)
+```
+
+Este é o achado mais firme do relatório. Na semana guardada, a razão foi de `{python} n(H2Q["observada"], 1)` vezes, com intervalo de 95% de `{python} n(H2Q["ic_baixo"], 1)` a `{python} n(H2Q["ic_alto"], 1)`. Cada contrato do pequeno vale menos, mas não sete vezes menos, e por isso o valor por habitante fica maior. Parte dessa razão é aritmética: uma cidade de 5 mil habitantes com um só contrato já tem 2 por 10 mil. É essa a falta de escala, que o município sozinho não resolve.
+
+## Os dados não provam que comprar junto sai mais barato
+
+- **Não vemos preço unitário.** O PNCP informa o valor do contrato, e não o dos itens. Não sabemos se o pequeno paga mais pela mesma caixa de remédio.
+- **Escala é a nossa leitura, e não um efeito medido.** Os pequenos podem diferir dos médios também na idade da população, na distância até um hospital e na rede que mantêm.
+- **Contratar mais não é gastar demais.** O número é o valor publicado no mês, e não o que foi pago nem o atendimento que resultou dele.
+- **Só entra quem publicou.** Foram `{python} t("municipios_com_contrato", "Pequeno")` dos `{python} n(NO_BRASIL["Pequeno"], 0)` municípios pequenos do país, e `{python} t("municipios_com_contrato", "Médio")` dos `{python} n(NO_BRASIL["Médio"], 0)` médios. Compras feitas por consórcio quase não aparecem.
+- **O tamanho da diferença depende do que se conta.** Só com contratos formais, o pequeno contrata `{python} t("razao_per_capita_formal", casas=1)` o valor por habitante do médio, e não 1,6.
+- **São dois meses, e o estado importa.** Em agosto, o pequeno ficou abaixo do médio em quatro dos doze estados da @tbl-estados.
+
+## Testem a compra conjunta com um grupo de pequenos antes de ampliar
+
+1. **Olhem primeiro o próprio estado**, na aba Estados do painel. Onde o pequeno não contrata mais que o médio, o teste não é prioridade.
+2. **Convidem municípios pequenos e sorteiem** quais entram já numa ata de registro de preços conjunta e quais entram depois. O sorteio é o que permite dizer que a mudança veio da compra conjunta.
+3. **Comecem por Compras**, como medicamentos e insumos, que são `{python} t("num_contratos", "Pequeno", recorte="categoria = 'Compras'")` dos `{python} t("num_contratos", "Pequeno")` registros dos pequenos.
+4. **Registrem o preço unitário** dos mesmos itens nos dois grupos. É o número que falta aqui, e o que decide.
+5. **Ampliem só se** o preço cair sem faltar item. O painel acompanha, mês a mês, a distância entre pequenos e médios.
+
+```{=typst}
+#pagebreak()
+```
+
+## Anexo A. Os números por porte e por estado
+
+```{python}
+#| label: tbl-portes
+#| tbl-colwidths: [28, 12, 12, 12, 12, 12, 12]
+#| tbl-cap: "As métricas do relatório em cada porte, julho e agosto de 2026. Medianas, exceto contagens e fatia."
+LINHAS = [("per_capita_mediano", "Valor por habitante", 2), ("contratos_municipio_mediano", "Contratos no mês", 0),
+          ("populacao_mediana", "População", 0), ("contratos_10mil_mediano", "Contratos por 10 mil hab.", 2),
+          ("valor_mediano_contrato", "Valor do contrato, todos os registros", 0),
+          ("fatia_compras", "Fatia de Compras no valor", 1),
+          ("num_contratos", "Contratos publicados", 0), ("municipios_com_contrato", "Municípios com contrato", 0)]
+
+
+def tabela(colunas, linhas, textos=1):
+    """Tabela em markdown: as primeiras colunas são texto, à esquerda; os números, à direita."""
+    texto = "|" + "|".join(colunas) + "|\n|" + ":--|" * textos + "--:|" * (len(colunas) - textos) + "\n"
+    return Markdown(texto + "\n".join("|" + "|".join(x) + "|" for x in linhas).replace("$", "\\$"))
+
+
+tabela(["", *[f"{p}, {m}" for p in PORTES for m in ("jul.", "ago.")]],
+       [[nome, *[t(m, p, mes, casas) for p in PORTES for mes in (JULHO, AGOSTO)]] for m, nome, casas in LINHAS])
+```
+
+```{python}
+#| label: tbl-estados
+#| tbl-colwidths: [12, 12, 12]
+#| tbl-cap: "Valor por habitante do pequeno típico dividido pelo do médio típico. Só estados com ao menos 10 municípios de cada porte nos dois meses. Abaixo de 1, o pequeno contratou menos."
+from painel import estados
+
+razoes = estados(JULHO, AGOSTO)["barras"]
+assert len(razoes) == 12 and sum(x["atual"] < 1 for x in razoes) == 4
+tabela(["Estado", "Julho", "Agosto"], [[x["grupo"], x["anterior_texto"], x["atual_texto"]] for x in razoes])
+```
+
+Dentro de cada estado há poucos municípios médios, e a razão muda muito de um mês para o outro. A tabela serve para perguntar, e não para ordenar estados.
+
+## Anexo B. As hipóteses, conferidas em dados guardados
+
+A exploração usou os contratos publicados de 1 a 24 de agosto e escreveu três previsões. Os de 25 a 31 ficaram guardados e só foram abertos para conferi-las.
+
+```{python}
+#| label: tbl-hipoteses
+#| tbl-colwidths: [6, 40, 10, 20, 9, 15]
+#| tbl-cap: "Resultado na parte guardada. Intervalo de 95% por bootstrap e p-valor por permutação, com mil sorteios."
+NOMES = {
+    "per capita mediano, Pequeno ÷ Médio": ("H1", "Valor por habitante, pequeno ÷ médio", 2),
+    "contratos por 10 mil hab. (mediana), Pequeno ÷ Médio": ("H2", "Contratos por habitante, pequeno ÷ médio", 1),
+    "contratos por 10 mil hab. (mediana), Pequeno ÷ Grande": ("H2", "Contratos por habitante, pequeno ÷ grande", 1),
+    "valor mediano do contrato (R$), Pequeno − Médio": ("H2", "Valor do contrato, pequeno − médio (R$)", 0),
+    "valor mediano do contrato (R$), Pequeno − Grande": ("H2", "Valor do contrato, pequeno − grande (R$)", 0),
+    "fatia de Compras no valor (p.p.), Pequeno − Médio": ("H3", "Fatia de Compras, pequeno − médio (p.p.)", 1),
+    "fatia de Compras no valor (p.p.), Médio − Grande": ("H3", "Fatia de Compras, médio − grande (p.p.)", 1),
+}
+tabela(["", "Comparação", "Diferença", "Intervalo de 95%", "p", "Veredito"],
+       [[NOMES[c][0], NOMES[c][1], n(x["observada"], NOMES[c][2]),
+         f"{n(x['ic_baixo'], NOMES[c][2])} a {n(x['ic_alto'], NOMES[c][2])}",
+         "≤ 0,001" if x["p_valor"] == 0 else n(x["p_valor"], 3), x["veredito"]] for c, x in guardada.iterrows()], textos=2)
+```
+
+H1 previa a razão entre 1 e 2. H2 previa mais contratos por habitante no pequeno, e não mais caros. H3 previa que a fatia de Compras no valor cairia com o porte. H3 ficou fora do corpo do relatório porque os dados não decidem, e em julho a ordem nem se repetiu: a maior fatia foi a dos grandes, com `{python} t("fatia_compras", "Grande", JULHO)`.
+
+## Para o professor
+
+**O que mudou desde a Etapa 2.** A coleta ganhou julho de 2026, para o painel ter um mês anterior; a exploração e a análise continuam só em agosto. A quarentena passou a pegar também o valor impossível, acima de R\$ 50 mil por habitante num só contrato: seis contratos de julho, cinco deles de Palmeiras de Goiás (GO), de até R\$ 2,4 trilhões. A gold ganhou a data de publicação e o tipo de instrumento, e a `fato_municipio` passou a ter uma linha por município e mês. São novos o `analise.py`, o `catalogo.py`, o `painel.py` e este relatório.
+
+**Onde a equipe travou.** A API do PNCP recusou pedidos em excesso, e o script teve de aprender a esperar. O dado cobre dois meses, e por isso o painel compara com o mês anterior, e não com o ano anterior. A maior virada foi de interpretação. Lemos primeiro os 7 vezes mais contratos por habitante como compra fragmentada; ao ver que o município típico faz 3 ou 4 contratos em qualquer dos dois portes, a explicação passou a ser a falta de escala. Continua aberta a pergunta da Etapa 2 sobre como tratar os pequenos que não publicaram nada.
+
+**Uso de IA.** Usamos o Claude Code (Anthropic) para escrever o `analise.py`, o `catalogo.py`, o painel, o rascunho deste relatório e os slides com o roteiro da apresentação, ajustar a coleta e conferir os números por um segundo caminho. Ele também propôs as menores diferenças que mudariam a decisão, escritas antes do cálculo na parte guardada, os KPIs e o limite da quarentena. A equipe decidiu coletar julho e aprovou a regra da quarentena e o leitor do relatório.
