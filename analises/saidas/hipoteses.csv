@@ -1,0 +1,15 @@
+hipotese,comparacao,parte,n_a,n_b,medida,observada,ic_baixo,ic_alto,p_valor,minimo,previsao_de,previsao_ate,veredito,decisao
+H1,"per capita mediano, Pequeno ÷ Médio",explorada,1356,359,razão,1.5069269178115283,1.1840851400540757,1.9230685932919631,0.001,2.0,1.0,2.0,,
+H1,"per capita mediano, Pequeno ÷ Médio",guardada,736,218,razão,1.6780793405696932,1.1897301549922372,2.3717586848706422,0.004,2.0,1.0,2.0,os dados não decidem,os dados não decidem
+H2,"contratos por 10 mil hab. (mediana), Pequeno ÷ Médio",explorada,1356,359,razão,7.3808530861568435,5.9744895350965255,9.781140147018537,0.0,2.0,1.0,inf,,
+H2,"contratos por 10 mil hab. (mediana), Pequeno ÷ Médio",guardada,736,218,razão,9.381110523624324,7.782474546714382,12.299510663786398,0.0,2.0,1.0,inf,confirmada,inteira acima do mínimo
+H2,"contratos por 10 mil hab. (mediana), Pequeno ÷ Grande",explorada,1356,34,razão,46.12723823756416,19.212422847025927,70.41043349739296,0.0,2.0,1.0,inf,,
+H2,"contratos por 10 mil hab. (mediana), Pequeno ÷ Grande",guardada,736,24,razão,47.0133778547832,13.411585267093788,150.5913887715835,0.0,2.0,1.0,inf,confirmada,inteira acima do mínimo
+H2,"valor mediano do contrato (R$), Pequeno − Médio",explorada,16654,5782,diferença,-5174.95,-5671.03,-4730.19175,0.0,1000.0,-inf,0.0,,
+H2,"valor mediano do contrato (R$), Pequeno − Médio",guardada,4842,1479,diferença,-7641.115,-9400.00235,-6015.379875,0.0,1000.0,-inf,0.0,confirmada,inteira abaixo do mínimo
+H2,"valor mediano do contrato (R$), Pequeno − Grande",explorada,16654,853,diferença,-63732.49,-85655.75625,-49004.3325,0.0,1000.0,-inf,0.0,,
+H2,"valor mediano do contrato (R$), Pequeno − Grande",guardada,4842,309,diferença,-46649.615,-64344.5425,-32299.86675,0.0,1000.0,-inf,0.0,confirmada,inteira abaixo do mínimo
+H3,"fatia de Compras no valor (p.p.), Pequeno − Médio",explorada,1356,359,diferença,20.52282283974087,-0.9603331104676238,40.943798153900964,0.16,10.0,0.0,inf,,
+H3,"fatia de Compras no valor (p.p.), Pequeno − Médio",guardada,736,218,diferença,9.888184968461733,-12.244942250720332,31.989304085655913,0.543,10.0,0.0,inf,os dados não decidem,os dados não decidem
+H3,"fatia de Compras no valor (p.p.), Médio − Grande",explorada,359,34,diferença,12.624354582779352,-0.44093012906006424,26.577499449303396,0.292,10.0,0.0,inf,,
+H3,"fatia de Compras no valor (p.p.), Médio − Grande",guardada,218,24,diferença,7.955303166283247,-34.96274124549596,34.58583540433317,0.76,10.0,0.0,inf,os dados não decidem,os dados não decidem
