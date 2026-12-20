@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contratos de saúde nos municípios</title>
+<style>
+  /* Azul é sempre o mês atual; cinza é sempre o mês anterior. Nenhuma outra cor tem sentido. */
+  :root {
+    color-scheme: light;
+    --pagina: #e9edf2; --bloco: #ffffff; --linha: #dde3ea; --realce: #eaf2fc;
+    --texto: #101b2b; --texto-2: #51607a;
+    --atual: #2a78d6; --anterior: #b4bdc9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--pagina); color: var(--texto); -webkit-font-smoothing: antialiased;
+         font: 15px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  .tela { max-width: 1320px; margin: 0 auto; padding: 16px 24px 20px; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3, .numero { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 18px; font-weight: 600; }
+  h2 { font-size: 20px; line-height: 1.25; font-weight: 600; text-wrap: balance; }
+  .sub, .nota { color: var(--texto-2); font-size: 13px; }
+  .sub { margin-top: 4px; }
+  .nota { padding: 0 4px; }
+  :focus-visible { outline: 2px solid var(--atual); outline-offset: 2px; }
+
+  /* Cabeçalho: título, a legenda que vale para o painel inteiro e as abas */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+  .legenda { display: flex; gap: 16px; font-size: 14px; color: var(--texto-2); }
+  .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .legenda .atual { background: var(--atual); }
+  .legenda .anterior { background: var(--anterior); }
+  [role=tablist] { display: flex; margin-left: auto; padding: 4px; border-radius: 12px; background: #d8dfe8; }
+  [role=tab] { font: inherit; font-size: 14px; color: #3b4960; background: none; cursor: pointer;
+               border: 0; border-radius: 9px; padding: 7px 16px; }
+  [role=tab]:hover { color: var(--texto); }
+  [role=tab][aria-selected=true] { color: var(--texto); background: var(--bloco); font-weight: 600; }
+
+  .bloco { background: var(--bloco); border-radius: 16px; padding: 22px 26px; min-width: 0; }
+  [role=tabpanel] { display: grid; gap: 14px; margin-top: 14px; }
+  [role=tabpanel][hidden] { display: none; }
+  .duas { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  .duas.origem { grid-template-columns: 1.35fr 1fr; }
+  .duas.estados { grid-template-columns: 1fr 1.12fr; }
+
+  /* Visão geral: o número do KPI e o gráfico que o explica são uma peça só */
+  .kpi .numero { font-size: 76px; line-height: 1; font-weight: 600; letter-spacing: -.035em; margin: 6px 0 0 -4px; white-space: nowrap; }
+  .kpi .numero small { font-size: 28px; letter-spacing: -.01em; font-weight: 500; }
+  .rotulo { font-size: 14px; font-weight: 600; color: var(--texto-2); }
+  .rotulo em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--texto); background: var(--pagina);
+               border-radius: 5px; padding: 1px 6px; margin-left: 6px; }
+  .variacao { font-size: 14px; color: var(--texto-2); }
+  .variacao b { font-weight: 600; color: var(--texto); }
+  .kpi .topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; }
+  .kpi .topo .variacao { padding-bottom: 8px; }
+  .kpi h2 { margin-top: 10px; }
+  .kpi .barras { margin-top: 10px; }
+
+  .faixa { display: grid; grid-template-columns: repeat(3, 1fr); padding: 16px 0; }
+  .faixa > div { padding: 0 26px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: center; }
+  .faixa > div + div { border-left: 1px solid var(--linha); }
+  .faixa .numero { font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+
+  .linha { display: grid; grid-template-columns: 76px 1fr; align-items: center; padding: 6px 0; }
+  .linha > b { font-weight: 500; }
+  /* A margem à direita guarda lugar para o valor escrito na ponta da barra mais longa */
+  .trilhos { padding-right: 96px; }
+  .trilho { display: flex; align-items: center; }
+  .barra { border-radius: 0 5px 5px 0; min-width: 3px; flex: none; transform-origin: left; animation: crescer .5s cubic-bezier(.2,.7,.2,1) both; }
+  .do-atual .barra { height: 20px; background: var(--atual); }
+  .do-anterior .barra { height: 8px; background: var(--anterior); }
+  .trilho span { padding-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .do-atual span { font-weight: 600; font-size: 15px; }
+  .do-anterior { height: 16px; }
+  .do-anterior span { font-size: 12.5px; color: var(--texto-2); }
+  @keyframes crescer { from { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .barra { animation: none; } }
+
+  /* Gráfico de unidades: um quadrado por contrato, um ponto por mil habitantes */
+  .unidades { display: grid; grid-template-columns: 108px 1fr; gap: 20px 32px; margin-top: 22px; align-items: start; }
+  .unidades h3 { font-size: 15px; font-weight: 600; grid-column: 1 / -1; margin-bottom: -10px; }
+  .unidades p { font-size: 14px; color: var(--texto-2); margin-top: 8px; }
+  .unidades p b { color: var(--texto); font-weight: 600; }
+  .quadros { display: flex; gap: 5px; flex-wrap: wrap; min-height: 22px; }
+  .quadros i { width: 22px; height: 22px; border-radius: 5px; background: var(--atual); }
+  .pontos { display: flex; flex-wrap: wrap; gap: 4px; max-width: 322px; min-height: 22px; align-content: flex-start; }
+  .pontos i { width: 9px; height: 9px; border-radius: 50%; background: var(--texto); }
+  .valor .barras { margin-top: 18px; }
+
+  /* Estados: um ponto por mês, ligados. A distância entre eles é o que mudou no mês. */
+  .uf { display: grid; grid-template-columns: 38px 1fr 48px 52px; align-items: center; width: 100%; font: inherit; font-size: 13.5px;
+        color: inherit; text-align: left; background: none; border: 0; border-radius: 8px; padding: 0 8px; }
+  button.uf { cursor: pointer; }
+  button.uf:hover { background: #f3f6f9; }
+  button.uf[aria-pressed=true], tbody tr.escolhida, tbody tr.escolhida:hover { background: var(--realce); }
+  .uf b { font-weight: 600; font-size: 14px; }
+  .uf .area { position: relative; height: 27px; margin: 0 10px; }
+  .uf .ligacao { position: absolute; top: 12px; height: 3px; background: #d3dae3; }
+  .uf .ponto { position: absolute; top: 7px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; }
+  .uf .ponto.atual { background: var(--atual); }
+  .uf .ponto.anterior { background: var(--anterior); }
+  .uf .um { position: absolute; top: 0; bottom: 0; border-left: 1.5px solid #8390a3; }
+  .uf .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--texto-2); }
+  .uf .num.do-atual { color: var(--texto); font-weight: 600; font-size: inherit; }
+  .uf.topo { color: var(--texto-2); font-size: 12.5px; margin-top: 10px; }
+  .uf.topo .area { height: 20px; }
+  .uf.topo .area span { position: absolute; transform: translateX(-50%); }
+  .uf.topo .num.do-atual { color: var(--texto-2); font-weight: 400; }
+
+  .ficha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 36px; padding-block: 16px; }
+  .ficha h3 { font-size: 24px; font-weight: 600; letter-spacing: -.01em; min-width: 200px; }
+  .ficha .numero { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+  .ficha .sub { margin: 0; }
+  .ficha .aviso { flex-basis: 100%; }
+
+  .rolagem { overflow: auto; }
+  /* No computador a tabela acompanha a altura do gráfico e rola por dentro */
+  .lista { position: relative; min-height: 420px; }
+  .lista .rolagem { position: absolute; inset: 14px 14px 14px 18px; }
+  .lista thead th { position: sticky; top: 0; background: var(--bloco); }
+  .lista tbody tr { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #f3f6f9; }
+  th { font-weight: 600; color: var(--texto-2); font-size: 13px; vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  td small { color: var(--texto-2); font-size: 12.5px; display: inline-block; min-width: 68px; }
+  .detalhe { padding-block: 12px; }
+  .detalhe td { padding-block: 3.5px; }
+  .lista th { white-space: normal; }
+  tr.pouco td { color: #66738a; }
+
+  #dica { position: fixed; pointer-events: none; background: var(--texto); color: #fff; font-size: 13px;
+          padding: 6px 10px; border-radius: 8px; z-index: 2; }
+  #dica[hidden] { display: none; }
+
+  @media (max-width: 1000px) {
+    .duas, .duas.origem, .duas.estados { grid-template-columns: 1fr; }
+    [role=tablist] { margin-left: 0; }
+    .ficha h3 { flex-basis: 100%; }
+  }
+  @media (max-width: 760px) {
+    .faixa { grid-template-columns: 1fr; padding: 6px 0; }
+    .faixa > div { padding: 12px 20px; grid-template-columns: 128px 1fr; }
+    .faixa > div + div { border-left: 0; border-top: 1px solid var(--linha); }
+    .faixa .numero { font-size: 28px; }
+  }
+  @media (max-width: 560px) {
+    .tela { padding: 14px 12px; }
+    .bloco { padding: 18px; border-radius: 14px; }
+    .faixa { padding: 4px 0; }
+    [role=tablist] { width: 100%; }
+    [role=tab] { flex: auto; padding: 7px 6px; font-size: 13px; }
+    .kpi .numero { font-size: 62px; }
+    .unidades { grid-template-columns: 1fr; gap: 14px; }
+    .unidades h3 { margin-bottom: -4px; }
+    .ficha h3 { flex-basis: 100%; }
+    .trilhos { padding-right: 84px; }
+  }
+</style>
+</head>
+<body>
+<div class="tela">
+  <header>
+    <h1 id="titulo">Contratos de saúde nos municípios</h1>
+    <div class="legenda" id="legenda"></div>
+    <div role="tablist" aria-label="Abas do painel">
+      <button role="tab" id="aba-geral" aria-controls="geral">Visão geral</button>
+      <button role="tab" id="aba-origem" aria-controls="origem">De onde vem a diferença</button>
+      <button role="tab" id="aba-estados" aria-controls="estados">Estados</button>
+    </div>
+  </header>
+  <p id="erro" class="bloco" hidden>Os números não foram encontrados. Rode <code>uv run python src/painel.py</code> e abra esta página de novo.</p>
+  <main>
+    <section role="tabpanel" id="geral" aria-labelledby="aba-geral"></section>
+    <section role="tabpanel" id="origem" aria-labelledby="aba-origem" hidden></section>
+    <section role="tabpanel" id="estados" aria-labelledby="aba-estados" hidden></section>
+  </main>
+</div>
+<div id="dica" hidden></div>
+
+<script src="visoes.js"></script>
+<script>
+// Esta página só desenha. Todo número e todo título chegam prontos de visoes.js,
+// gravado por src/painel.py. A única conta feita aqui é o comprimento e a posição das marcas.
+const V = window.VISOES;
+const PORTE = "Pequeno: menos de 50 mil habitantes. Médio: de 50 mil a menos de 500 mil. Grande: 500 mil ou mais.";
+
+function el(tag, classe, texto, filhos = []) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto != null) e.textContent = texto;
+  e.append(...filhos);
+  return e;
+}
+const repetir = (n, classe) => el("div", classe, null, Array.from({ length: n }, () => el("i")));
+
+const dica = document.getElementById("dica");
+function comDica(e, texto) {
+  e.addEventListener("pointermove", ev => {
+    dica.textContent = texto;
+    dica.hidden = false;
+    dica.style.left = Math.min(ev.clientX + 14, innerWidth - dica.offsetWidth - 8) + "px";
+    dica.style.top = Math.max(ev.clientY - 40, 8) + "px";
+  });
+  e.addEventListener("pointerleave", () => { dica.hidden = true; });
+  return e;
+}
+
+function barrasPorte(g) {
+  const maior = Math.max(...g.barras.flatMap(b => [b.atual, b.anterior]));
+  const trilho = (b, qual, mes) => {
+    const barra = el("div", "barra");
+    barra.style.width = 100 * b[qual] / maior + "%";
+    return comDica(el("div", "trilho do-" + qual, null, [barra, el("span", "", b[qual + "_texto"])]),
+                   `${b.grupo}, ${mes}: ${b[qual + "_texto"]}`);
+  };
+  return el("div", "barras", null, g.barras.map(b => el("div", "linha", null, [
+    el("b", "", b.grupo),
+    el("div", "trilhos", null, [trilho(b, "atual", V.mes_atual), trilho(b, "anterior", V.mes_anterior)]),
+  ])));
+}
+
+const variacao = c => el("div", "variacao", null, [el("b", "", c.variacao), ` contra ${V.mes_anterior}`]);
+
+function tabela(colunas, linhas) {
+  return el("div", "rolagem", null, [el("table", "", null, [
+    el("thead", "", null, [el("tr", "", null, colunas.map(c => { const th = el("th", "", c); th.scope = "col"; return th; }))]),
+    el("tbody", "", null, linhas),
+  ])]);
+}
+
+// --- Visão geral ---
+function blocoKpi(c, g) {
+  const [numero, unidade] = c.valor.split(" ");
+  return el("div", "bloco kpi", null, [
+    el("div", "rotulo", c.rotulo, [el("em", "", "KPI")]),
+    el("div", "topo", null, [el("div", "numero", numero, [el("small", "", " " + unidade)]), variacao(c)]),
+    el("h2", "", g.titulo),
+    el("p", "sub", g.subtitulo),
+    barrasPorte(g),
+  ]);
+}
+
+function desenharGeral(alvo, d) {
+  const kpis = d.cartoes.filter(c => c.kpi), outros = d.cartoes.filter(c => !c.kpi);
+  alvo.append(
+    el("div", "duas", null, kpis.map((c, i) => blocoKpi(c, d.graficos[i]))),
+    el("div", "bloco faixa", null, outros.map(c => el("div", "", null, [
+      el("div", "numero", c.valor),
+      el("div", "", null, [el("div", "rotulo", c.rotulo), variacao(c), el("p", "nota", c.explicacao)]),
+    ]))),
+    el("p", "nota", `${PORTE} Típico é a mediana. Só entram municípios que publicaram contrato de saúde no PNCP no mês. ` +
+      `São poucos municípios grandes, e o valor deles oscila muito. ` +
+      `A comparação com ${V.mes_anterior} não desconta a sazonalidade nem os dias úteis.`));
+  for (const p of alvo.querySelectorAll(".faixa .nota")) p.style.padding = 0;
+}
+
+// --- De onde vem a diferença ---
+function graficoUnidades(g) {
+  const par = u => [
+    el("h3", "", u.grupo),
+    el("div", "", null, [repetir(u.contratos, "quadros"), el("p", "", null, [el("b", "", u.contratos_texto), " contratos"])]),
+    el("div", "", null, [repetir(u.milhares, "pontos"), el("p", "", null, [el("b", "", u.habitantes_texto), " habitantes"])]),
+  ];
+  return el("div", "bloco", null, [el("h2", "", g.titulo), el("p", "sub", g.subtitulo),
+    el("div", "unidades", null, g.unidades.flatMap(par))]);
+}
+
+function desenharOrigem(alvo, d) {
+  const linhas = d.tabela.map(l => el("tr", "", null, [
+    el("td", "", l.metrica),
+    ...l.portes.map(p => el("td", "", p.valor + " ", [el("small", "", p.variacao)])),
+  ]));
+  alvo.append(
+    el("div", "duas origem", null, [
+      graficoUnidades(d.quantidade),
+      el("div", "bloco valor", null, [el("h2", "", d.valor.titulo), el("p", "sub", d.valor.subtitulo), barrasPorte(d.valor)]),
+    ]),
+    el("div", "bloco detalhe", null, [tabela([`${V.mes_atual}, e a variação contra ${V.mes_anterior}`, ...d.portes], linhas)]),
+    el("p", "nota", `${PORTE} A fatia de Compras depende de poucos contratos muito altos e muda bastante de um mês para o outro.`));
+}
+
+// --- Estados ---
+function desenharEstados(alvo, d) {
+  const ficha = el("div", "bloco ficha");
+  ficha.setAttribute("aria-live", "polite");
+  const marcaveis = [];  // [uf, elemento] do gráfico e da tabela, para destacar os dois juntos
+
+  function escolher(uf) {
+    const l = d.tabela.find(x => x.uf === uf);
+    const campo = (valor, texto) => el("div", "", null, [el("div", "numero", valor), el("p", "sub", texto)]);
+    ficha.replaceChildren(
+      el("h3", "", l.nome),
+      campo(l.pequeno, `por habitante no pequeno típico (${l.n_pequeno} municípios)`),
+      campo(l.medio, `por habitante no médio típico (${l.n_medio} municípios)`),
+      campo(l.atual_texto, `pequeno ÷ médio em ${V.mes_atual}`),
+      campo(l.anterior_texto, `em ${V.mes_anterior}`),
+      ...(l.suficiente ? [] : [el("p", "sub aviso",
+        `Menos de ${d.minimo_municipios} municípios pequenos ou médios com contrato em algum dos meses: não dá para concluir sobre este estado.`)]));
+    for (const [sigla, e] of marcaveis) {
+      if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", sigla === uf);
+      else e.classList.toggle("escolhida", sigla === uf);
+      // Leva a tabela, e só ela, até a linha escolhida
+      if (e.tagName === "TR" && sigla === uf) {
+        const caixa = e.closest(".rolagem");
+        if (caixa) caixa.scrollTop = e.offsetTop - caixa.clientHeight / 2;
+      }
+    }
+  }
+  function marcavel(e, uf) {
+    marcaveis.push([uf, e]);
+    e.addEventListener("click", () => escolher(uf));
+    if (e.tagName === "TR") {
+      e.tabIndex = 0;
+      e.addEventListener("keydown", ev => { if (ev.key === "Enter") escolher(uf); });
+    }
+    return e;
+  }
+
+  const maior = Math.max(1, ...d.barras.flatMap(b => [b.atual, b.anterior]));
+  const pct = v => 100 * v / maior + "%";
+  const em = (classe, v) => { const e = el("div", classe); e.style.left = pct(v); return e; };
+  const pontos = d.barras.map(b => {
+    const ligacao = em("ligacao", Math.min(b.atual, b.anterior));
+    ligacao.style.width = pct(Math.abs(b.atual - b.anterior));
+    return marcavel(el("button", "uf", null, [
+      el("b", "", b.grupo),
+      el("div", "area", null, [em("um", 1), ligacao, em("ponto anterior", b.anterior), em("ponto atual", b.atual)]),
+      el("span", "num", b.anterior_texto),
+      el("span", "num do-atual", b.atual_texto),
+    ]), b.grupo);
+  });
+  const rotuloUm = el("span", "", "1"); rotuloUm.style.left = pct(1);
+  const topo = el("div", "uf topo", null, [el("b"), el("div", "area", null, [rotuloUm]),
+    el("span", "num", V.mes_anterior), el("span", "num do-atual", V.mes_atual)]);
+
+  const linhas = d.tabela.map(l => marcavel(el("tr", l.suficiente ? "" : "pouco", null,
+    [l.uf + (l.suficiente ? "" : " *"), l.n_pequeno, l.n_medio, l.pequeno, l.medio, l.anterior_texto, l.atual_texto]
+      .map(v => el("td", "", v))), l.uf));
+
+  alvo.append(
+    ficha,
+    el("div", "duas estados", null, [
+      el("div", "bloco", null, [el("h2", "", d.titulo), el("p", "sub", d.subtitulo), topo, ...pontos]),
+      el("div", "bloco lista", null, [
+        tabela(["UF", "Pequenos", "Médios", "R$/hab. pequeno", "R$/hab. médio", `Razão ${V.mes_anterior}`, `Razão ${V.mes_atual}`], linhas)]),
+    ]),
+    el("p", "nota", `Clique num estado para ver a ficha dele. Pequenos e Médios contam os municípios com contrato em ${V.mes_atual}. ` +
+      `A razão muda muito de um mês para o outro, e a ordem não serve de ranking. * Fora do gráfico: menos de ${d.minimo_municipios} ` +
+      `municípios pequenos ou médios com contrato em algum dos dois meses.`));
+  escolher(d.inicial);
+}
+
+const abas = [...document.querySelectorAll("[role=tab]")];
+function abrir(aba, focar) {
+  for (const a of abas) {
+    const ativa = a === aba;
+    a.setAttribute("aria-selected", ativa);
+    a.tabIndex = ativa ? 0 : -1;
+    document.getElementById(a.getAttribute("aria-controls")).hidden = !ativa;
+  }
+  if (focar) aba.focus();
+  // O endereço guarda a aba: painel.html#aba=estados abre direto nela, e recarregar não volta ao começo
+  history.replaceState(null, "", "#aba=" + aba.getAttribute("aria-controls"));
+}
+abas.forEach((a, i) => {
+  a.addEventListener("click", () => abrir(a));
+  a.addEventListener("keydown", ev => {
+    const passo = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+    if (passo) abrir(abas[(i + passo + abas.length) % abas.length], true);
+  });
+});
+
+if (V) {
+  const item = (classe, texto) => el("span", "", null, [el("i", classe), texto]);
+  document.getElementById("legenda").append(item("atual", `${V.mes_atual} de ${V.ano}`), item("anterior", V.mes_anterior));
+  desenharGeral(document.getElementById("geral"), V.visao_geral);
+  desenharOrigem(document.getElementById("origem"), V.origem);
+  desenharEstados(document.getElementById("estados"), V.estados);
+} else {
+  document.getElementById("erro").hidden = false;
+}
+abrir(abas.find(a => "#aba=" + a.getAttribute("aria-controls") === location.hash) || abas[0]);
+</script>
+</body>
+</html>
