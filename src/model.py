@@ -23,6 +23,9 @@ CHAVES = [
     ("data", """SELECT COUNT(*) FROM contratos c
                 LEFT JOIN dim_data d ON d.data = c.dataAssinatura::DATE
                 WHERE d.data IS NULL"""),
+    ("publicacao", """SELECT COUNT(*) FROM contratos c
+                      LEFT JOIN dim_data d ON d.data = c.dataPublicacao::DATE
+                      WHERE d.data IS NULL"""),
     ("municipio", """SELECT COUNT(*) FROM contratos c
                      LEFT JOIN dim_municipio m ON m.codigoIbge = c.codigoIbge
                      WHERE m.codigoIbge IS NULL"""),
@@ -61,14 +64,14 @@ def carregar_trusted(con):
 
 
 def dimensoes(con):
-    # Data: um dia por linha, do primeiro ao último contrato
+    # Data: um dia por linha, cobrindo as duas datas do contrato (assinatura e publicação)
     con.execute("""
     CREATE TABLE dim_data AS
     SELECT dia::DATE AS data, year(dia) AS ano, month(dia) AS mes,
            isodow(dia) - 1 AS dia_semana -- 0 = segunda-feira
     FROM generate_series(
-        (SELECT MIN(dataAssinatura)::DATE FROM contratos),
-        (SELECT MAX(dataAssinatura)::DATE FROM contratos),
+        (SELECT LEAST(MIN(dataAssinatura), MIN(dataPublicacao))::DATE FROM contratos),
+        (SELECT GREATEST(MAX(dataAssinatura), MAX(dataPublicacao))::DATE FROM contratos),
         INTERVAL 1 DAY
     ) AS t(dia)
     """)
@@ -117,9 +120,12 @@ def conferir_chaves(con):
 
 
 def fatos(con):
+    # data é a da assinatura; data_publicacao é a que define o mês da coleta e do painel
     con.execute("""
     CREATE TABLE fato_contratos AS
     SELECT c.numeroControlePNCP, c.numeroContratoEmpenho, d.data,
+           c.dataPublicacao::DATE AS data_publicacao,
+           c.instrumento, -- dimensão degenerada: contrato, empenho, outros...
            m.municipio_sk, f.fornecedor_sk, k.categoria_sk,
            c.valorGlobal AS valor_global
     FROM contratos c
@@ -131,21 +137,23 @@ def fatos(con):
     """)
 
     nulas = valor(con, """SELECT COUNT(*) FROM fato_contratos
-                          WHERE data IS NULL OR municipio_sk IS NULL
+                          WHERE data IS NULL OR data_publicacao IS NULL OR municipio_sk IS NULL
                              OR fornecedor_sk IS NULL OR categoria_sk IS NULL""")
     if nulas > 0:
         parar(f"fato_contratos tem {nulas} linhas com chave nula")
 
 
 def agregada(con):
-    # Pergunta: quanto cada município contratou (base do per capita por porte).
-    # Uma linha por município; o per capita é razão, calculado na consulta: valor_global / populacao.
+    # Pergunta: quanto cada município contratou no mês (base do per capita por porte).
+    # Uma linha por município e mês de publicação (mes é o dia 1º). O per capita é razão,
+    # calculado na consulta: valor_global / populacao.
     con.execute("""
     CREATE TABLE fato_municipio AS
-    SELECT municipio_sk, COUNT(*) AS contratos, SUM(valor_global) AS valor_global
+    SELECT municipio_sk, date_trunc('month', data_publicacao)::DATE AS mes,
+           COUNT(*) AS contratos, SUM(valor_global) AS valor_global
     FROM fato_contratos
-    GROUP BY municipio_sk
-    ORDER BY municipio_sk
+    GROUP BY ALL
+    ORDER BY municipio_sk, mes
     """)
 
     atomica = con.sql("SELECT COUNT(*), ROUND(SUM(valor_global), 2) FROM fato_contratos").fetchall()[0]

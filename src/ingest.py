@@ -12,10 +12,12 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 PNCP_DIR = RAW_DIR / "pncp"
 META_DIR = RAW_DIR / ".meta"
 
-# Período coletado do PNCP: o mês inteiro de agosto/2026, pela data de publicação
-PNCP_INICIO = date(2026, 8, 1)
+# Período coletado do PNCP: julho e agosto/2026 inteiros, pela data de publicação.
+# Agosto é o mês analisado; julho entrou na Etapa 3 como mês anterior, para o painel comparar.
+PNCP_INICIO = date(2026, 7, 1)
 PNCP_FIM = date(2026, 8, 31)
 TAMANHO_PAGINA = 500  # maior página que a API aceita
+PAUSA_PAGINA = 3       # segundos entre páginas; com 1s a API passou a responder 429
 
 def criar_diretorios():
     """Garante que as pastas de dados brutos existam antes de salvar qualquer coisa."""
@@ -49,8 +51,9 @@ def _salvar_checkpoint(nome_base, caminho_arquivo, qtd_registros):
         json.dump(dados, f, indent=2)
 
 # === Módulo de Coleta ===
-def baixar_json(url, max_retries=4):
-    """Baixa uma URL e devolve o JSON. Tenta de novo com espera crescente se falhar."""
+def baixar_json(url, max_retries=7):
+    """Baixa uma URL e devolve o JSON. Tenta de novo com espera crescente se falhar.
+    No 429 (pedidos demais), espera o que a API pedir no Retry-After, ou ao menos um minuto."""
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     retry_delay = 5
     for tentativa in range(max_retries):
@@ -60,7 +63,10 @@ def baixar_json(url, max_retries=4):
                     return {}
                 return json.loads(response.read().decode('utf-8'))
         except urllib.error.HTTPError as e:
-            if e.code < 500:
+            if e.code == 429:
+                pedido = e.headers.get("Retry-After", "")
+                retry_delay = max(retry_delay, 60, int(pedido) if pedido.isdigit() else 0)
+            elif e.code < 500:
                 raise  # erro do pedido (ex.: 400): tentar de novo não resolve
             print(f"  erro {e.code}, nova tentativa em {retry_delay}s")
         except Exception as e:
@@ -82,7 +88,8 @@ def coletar_pncp_dia(dia):
     d = dia.strftime("%Y%m%d")
 
     while True:
-        url = (f"https://pncp.gov.br/api/consulta/v1/contratos?dataInicial={d}&dataFinal={d}"
+        # Com www: em 19/12/2026 o certificado do PNCP passou a valer só para esse endereço
+        url = (f"https://www.pncp.gov.br/api/consulta/v1/contratos?dataInicial={d}&dataFinal={d}"
                f"&pagina={pagina}&tamanhoPagina={TAMANHO_PAGINA}")
         dados = baixar_json(url)
         itens = dados.get('data', [])
@@ -92,7 +99,7 @@ def coletar_pncp_dia(dia):
         if pagina >= dados.get('totalPaginas', 0):
             return contratos, total_api
         pagina += 1
-        time.sleep(1)
+        time.sleep(PAUSA_PAGINA)
 
 def coletar_pncp():
     """Coleta o período dia a dia. Cada dia vira um arquivo e só ganha checkpoint

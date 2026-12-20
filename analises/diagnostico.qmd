@@ -1,7 +1,7 @@
 ---
 title: "Diagnóstico do dado bruto"
 subtitle: "Introdução à Ciência de Dados · Etapa 1"
-author: "José Pedro Santos e Gabriel Bezzerra Silva"
+author: "José Pedro Santos e Gabriel Bezerra Silva"
 date: today
 lang: pt-BR
 format:
@@ -103,7 +103,8 @@ padrao
 
 | coluna | % ausente / inválido | tipo (MCAR/MAR/MNAR) | estratégia | justificativa |
 |:---|---:|:---|:---|:---|
-| `valorGlobal` | ~1,2% | MAR | Quarentena | Na coleta de agosto/2026, o valor zero ou negativo não se concentra num `objetoContrato` específico, mas, entre os contratos de saúde, aparece em municípios pequenos e médios e não aparece nos grandes. A ausência depende de uma variável observada (o porte), e por isso é MAR, e não falha aleatória. A quarentena guarda esses contratos com o motivo, e a exploração confere o efeito no per capita. |
+| `valorGlobal` zero ou negativo | ~1,1% | MAR | Quarentena | Na coleta de julho e agosto/2026, o valor zero ou negativo não se concentra num `objetoContrato` específico, mas, entre os contratos municipais de saúde, é mais comum quanto menor o município: 1,4% nos pequenos, 1,0% nos médios e 0,2% nos grandes. A ausência depende de uma variável observada (o porte), e por isso é MAR, e não falha aleatória. A quarentena guarda esses contratos com o motivo, e a exploração confere o efeito no per capita. |
+| `valorGlobal` impossível | 6 contratos | erro de medida, não ausência | Quarentena | Um só contrato acima de R\$ 50 mil por habitante. São cinco de Palmeiras de Goiás (GO), de R\$ 34,5 bilhões a R\$ 2,4 trilhões, e um de Amaporã (PR), de R\$ 668 milhões para 4.762 habitantes. Todos são de julho. O limite cai num vão dos dados: o maior valor que fica é de R\$ 19,9 mil por habitante, e o menor que sai, de R\$ 140 mil. São implausíveis, e por isso tratados como erro de digitação, mas não foram confirmados com os municípios. |
 
 ## 4. Tratamento
 
@@ -111,7 +112,7 @@ Aplicamos a Quarentena para todos os registros inválidos através da ferramenta
 
 ## 5. Quarentena
 
-Conforme estabelecido pela política de qualidade de dados da equipe, **não existe descarte silencioso**. Os registros de saúde cuja estrutura quebre o contrato ou apresentem valores impossíveis foram enviados para `data/quarentena/rejeitados.parquet`, sempre acompanhados de uma nova coluna contendo o motivo da rejeição (`valor_invalido_ou_negativo`).
+Conforme estabelecido pela política de qualidade de dados da equipe, **não existe descarte silencioso**. Os registros de saúde cuja estrutura quebre o contrato ou apresentem valores impossíveis foram enviados para `data/quarentena/rejeitados.parquet`, sempre acompanhados de uma nova coluna contendo o motivo da rejeição (`valor_invalido_ou_negativo` ou `per_capita_impossivel`).
 
 ## 6. Erro da imputação
 
@@ -119,4 +120,4 @@ Não realizamos imputação (substituição de valores ausentes pela moda ou mé
 
 ## Fechamento
 
-O leitor final deste dataset (`data/trusted/contratos_saude.parquet`) pode ter confiança absoluta de que 100% dos dados financeiros são reais e capturados da fonte. Os contratos suspeitos de superfaturamento são oriundos dos preços originais registrados pela prefeitura, não havendo preenchimento artificial. O dataset resultante inclui features enriquecidas, como `porte_municipio` e `valor_per_capita`.
+O leitor final deste dataset (`data/trusted/contratos_saude.parquet`) pode confiar que todo valor financeiro veio da fonte como foi registrado, sem preenchimento artificial. Isso não garante que o registro esteja certo: a quarentena tira só os valores impossíveis, e ainda restam valores altos e suspeitos. Por isso as comparações usam medianas e contagens, e não totais em reais. O dataset resultante inclui features enriquecidas, como `porte_municipio` e `valor_per_capita`.

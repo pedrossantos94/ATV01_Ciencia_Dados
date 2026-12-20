@@ -23,8 +23,15 @@ import numpy as np
 import pandas as pd
 
 pd.set_option("display.width", 120)
+# A trusted também tem julho/2026, coletado na Etapa 3 só para o painel comparar meses.
+# A exploração é de agosto, e julho fica fora dela.
+INICIO = "2026-08-01"
+
 con = duckdb.connect()
-con.execute("CREATE TABLE trusted AS SELECT * FROM 'data/trusted/contratos_saude.parquet'")
+con.execute(f"""
+CREATE TABLE trusted AS
+SELECT * FROM 'data/trusted/contratos_saude.parquet' WHERE dataPublicacao >= DATE '{INICIO}'
+""")
 con.sql("SELECT COUNT(*) AS contratos, MIN(dataPublicacao) AS primeira_publicacao, MAX(dataPublicacao) AS ultima_publicacao FROM trusted").df()
 ```
 
@@ -297,7 +304,7 @@ plt.show()
 ```{python}
 # | label: quarentena
 # Só a quarentena do período explorado; a da parte guardada continua guardada
-q = con.sql(f"SELECT * FROM 'data/quarentena/rejeitados.parquet' WHERE dataPublicacao < DATE '{CORTE}'").df()
+q = con.sql(f"SELECT * FROM 'data/quarentena/rejeitados.parquet' WHERE dataPublicacao >= DATE '{INICIO}' AND dataPublicacao < DATE '{CORTE}'").df()
 print(f"{len(q)} contratos na quarentena, no período explorado")
 q.groupby(["motivo", "porte_municipio"]).size().to_frame("contratos")
 ```

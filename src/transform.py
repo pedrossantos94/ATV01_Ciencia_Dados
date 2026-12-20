@@ -14,6 +14,11 @@ QUARENTENA_DIR = PROJECT_ROOT / "data" / "quarentena"
 PALAVRAS_SAUDE = ["saúde", "saude", "médico", "medico", "hospital", "clínica", "remédio", "medicamento", "ambulância", "reagente"]
 PADRAO_SAUDE = "|".join(PALAVRAS_SAUDE)
 
+# Acima disto, em R$ por habitante num só contrato, o valor é tratado como erro de digitação.
+# Não é limite de gasto alto: em julho e agosto/2026 há um vão entre R$ 19,9 mil (maior valor
+# que fica) e R$ 140 mil (menor que sai), e qualquer corte nesse vão separa os mesmos contratos.
+LIMITE_PER_CAPITA = 50_000.0
+
 # === 1. O Contrato de Dados ===
 # Garante que nenhum dado seja salvo se não atender às expectativas estritas da análise.
 CONTRATO = DataFrameSchema(
@@ -29,6 +34,7 @@ CONTRATO = DataFrameSchema(
         "niFornecedor": Column(str, nullable=False),
         "nomeRazaoSocialFornecedor": Column(str, nullable=False),
         "categoria": Column(str, nullable=False),
+        "instrumento": Column(str, nullable=False),  # contrato, empenho, outros...
         "objetoContrato": Column(str, nullable=False),
         
         "valorGlobal": Column(
@@ -48,7 +54,10 @@ CONTRATO = DataFrameSchema(
         ),
         "valor_per_capita": Column(
             float,
-            Check.greater_than_or_equal_to(0.0, error="per_capita_negativo"),
+            [
+                Check.greater_than_or_equal_to(0.0, error="per_capita_negativo"),
+                Check.less_than_or_equal_to(LIMITE_PER_CAPITA, error="per_capita_impossivel"),
+            ],
             nullable=False
         )
     },
@@ -94,6 +103,7 @@ def higienizar(df_pncp, df_ibge):
     df_saude['municipio'] = df_saude['unidadeOrgao'].apply(lambda x: x.get('municipioNome') if isinstance(x, dict) else None)
     df_saude['uf'] = df_saude['unidadeOrgao'].apply(lambda x: x.get('ufSigla') if isinstance(x, dict) else None)
     df_saude['categoria'] = df_saude['categoriaProcesso'].apply(lambda x: x.get('nome') if isinstance(x, dict) else None)
+    df_saude['instrumento'] = df_saude['tipoContrato'].apply(lambda x: x.get('nome') if isinstance(x, dict) else None)
     df_saude['dataAssinatura'] = pd.to_datetime(df_saude['dataAssinatura'])
     df_saude['dataPublicacao'] = pd.to_datetime(df_saude['dataPublicacaoPncp']).dt.normalize()
     df_merge = df_saude.merge(df_ibge[['codigoIbge', 'populacao_cidade']], on='codigoIbge', how='left')
@@ -115,7 +125,7 @@ def higienizar(df_pncp, df_ibge):
     )
     
     colunas = ["numeroControlePNCP", "numeroContratoEmpenho", "dataAssinatura", "dataPublicacao", "codigoIbge", "municipio", "uf",
-               "niFornecedor", "nomeRazaoSocialFornecedor", "categoria", "objetoContrato",
+               "niFornecedor", "nomeRazaoSocialFornecedor", "categoria", "instrumento", "objetoContrato",
                "valorGlobal", "populacao_cidade", "porte_municipio", "valor_per_capita"]
     return df_merge[colunas].copy()
 
