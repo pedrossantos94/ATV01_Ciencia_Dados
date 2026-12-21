@@ -1,5 +1,6 @@
 ---
-title: "Municípios pequenos compram saúde sem escala"
+# A logo do IFMA vai dentro do título, para ficar no topo da primeira página
+title: '`#image("../../references/ifma-logo-png_seeklogo-337312.png", height: 2.6cm) #linebreak()`{=typst}Municípios pequenos compram saúde sem escala'
 lang: pt-BR
 format:
   typst:

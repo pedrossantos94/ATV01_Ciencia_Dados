@@ -28,8 +28,7 @@ execute:
   },
   footer: context if counter(page).get().first() > 1 {
     set text(size: 11pt, fill: tinta2)
-    grid(columns: (1fr, auto), [Santos dos Santos e Bezerra Silva, 2026],
-      [#counter(page).display() / #counter(page).final().first()])
+    align(right)[#counter(page).display() / #counter(page).final().first()]
   })
 #set text(font: "Segoe UI", size: 20pt, fill: tinta, lang: "pt", hyphenate: false)
 #set par(justify: false, leading: 0.6em, spacing: 0.9em)
@@ -182,8 +181,10 @@ nomes = " \\ ".join(x.strip() for x in nomes if x.strip())
 
 # --- Capa ---
 typst(f"""
-#align(center, text(size: 17pt, fill: tinta2)[INSTITUTO FEDERAL DO MARANHÃO \\
-Bacharelado em Sistemas de Informação · Introdução à Ciência de Dados])
+#v(-0.6cm)
+#align(center, image("../../references/ifma-logo-png_seeklogo-337312.png", height: 4.2cm))
+#v(-0.2cm)
+#align(center, text(size: 17pt, fill: tinta2)[Bacharelado em Sistemas de Informação · Introdução à Ciência de Dados])
 #v(1fr)
 #align(center, block(width: 30cm, text(font: serifa, size: 40pt, weight: "bold", fill: azul_escuro,
   par(leading: 0.4em)[Municípios pequenos pagam mais por saúde?])))
