@@ -17,5 +17,5 @@ analises/*_files/
 .Rhistory
 analises/*.docx
 analises/integrantes.txt
-analises/relatorio_etapa2.qmd
-analises/roteiro_apresentacao.md
+entregas/*/*_files/
+entregas/etapa-3/roteiro_apresentacao.md

@@ -341,7 +341,7 @@ typst(f"""
 
 typst("""
 #slide("5 · Validação")[No painel, cada estado tem a sua resposta][
-  #align(center, box(stroke: 0.6pt + linha, radius: 6pt, clip: true, image("saidas/painel_estados.png", height: 10.8cm)))
+  #align(center, box(stroke: 0.6pt + linha, radius: 6pt, clip: true, image("../../analises/saidas/painel_estados.png", height: 10.8cm)))
 ]
 """)
 

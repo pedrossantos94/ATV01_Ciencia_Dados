@@ -23,7 +23,7 @@ uv run python src/model.py
 uv run python src/analise.py
 uv run python src/catalogo.py
 uv run python src/painel.py
-uv run quarto render analises/relatorio.qmd
+uv run quarto render entregas/etapa-3/relatorio.qmd
 ```
 
 O Quarto vem instalado pelo `uv sync` (pacote `quarto-cli`), então não é preciso instalá-lo à parte. Os PDFs são gerados com Typst, que já vem com o Quarto, então não é preciso instalar LaTeX.
@@ -75,8 +75,18 @@ Para abrir, dê dois cliques em `painel/painel.html`; não precisa de servidor n
 - **De onde vem a diferença:** quantos contratos o município típico faz, para quanta gente, e quanto vale o contrato formal. A tabela traz todas as métricas por porte.
 - **Estados:** pequenos contra médios em cada estado; um clique abre a ficha do estado, e a inicial se troca em `ESTADO_INICIAL`, no `painel.py`. Só entram no gráfico os que têm ao menos 10 municípios de cada porte nos dois meses.
 
+### Entregas
+Os relatórios e os slides ficam em `entregas/`, uma pasta por etapa, com a fonte `.qmd` e o PDF entregue:
+
+| Pasta | Conteúdo |
+|:--|:--|
+| `entregas/etapa-2/` | relatório da Etapa 2 (da trusted ao gold) e as duas saídas do `model.py` citadas nele, em `saidas/` |
+| `entregas/etapa-3/` | relatório da Etapa 3 e os slides da apresentação de encerramento |
+
+O `relatorio.pdf` da Etapa 2 é o arquivo que foi entregue. Renderizar `entregas/etapa-2/relatorio.qmd` gera uma versão nova e sobrescreve esse PDF.
+
 ### Relatório
-`analises/relatorio.qmd` gera `analises/relatorio.pdf`, escrito para a coordenação de apoio aos municípios de uma Secretaria Estadual de Saúde. Os números vêm do catálogo e do `hipoteses.csv`, e a renderização para, com `AssertionError`, se um título deixar de bater com o dado; isso pode acontecer depois de uma recoleta, e nesse caso o título precisa ser reescrito. As matrículas ficam fora do repositório: para que saiam no PDF, crie `analises/integrantes.txt` com uma linha por integrante, `Nome (matrícula)`. Sem o arquivo, saem só os nomes.
+`entregas/etapa-3/relatorio.qmd` gera `entregas/etapa-3/relatorio.pdf`, escrito para a coordenação de apoio aos municípios de uma Secretaria Estadual de Saúde. Os números vêm do catálogo e do `hipoteses.csv`, e a renderização para, com `AssertionError`, se um título deixar de bater com o dado; isso pode acontecer depois de uma recoleta, e nesse caso o título precisa ser reescrito. As matrículas ficam fora do repositório: para que saiam no PDF, crie `analises/integrantes.txt` com uma linha por integrante, `Nome (matrícula)`. Sem o arquivo, saem só os nomes.
 
 ### Apresentação
-`uv run quarto render analises/apresentacao.qmd` gera os slides em `analises/apresentacao.pdf`, com os números do catálogo. Não faz parte da sequência acima. A imagem do painel (`analises/saidas/painel_estados.png`) é uma captura de tela; refaça-a se o painel mudar.
+`uv run quarto render entregas/etapa-3/apresentacao.qmd` gera os slides em `entregas/etapa-3/apresentacao.pdf`, com os números do catálogo. Não faz parte da sequência acima. A imagem do painel (`analises/saidas/painel_estados.png`) é uma captura de tela; refaça-a se o painel mudar.

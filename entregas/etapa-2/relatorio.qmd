@@ -1,0 +1,167 @@
+---
+lang: pt-BR
+format:
+  typst:
+    papersize: a4
+    mainfont: "Times New Roman"
+    fontsize: 12pt
+---
+
+```{=typst}
+// Formatação ABNT (NBR 14724 e NBR 6024): margens 3/2 cm, Times 12, espaço 1,5,
+// recuo de parágrafo de 1,25 cm, numeração progressiva das seções e página no canto superior direito.
+#set page(
+  margin: (top: 3cm, left: 3cm, bottom: 2cm, right: 2cm),
+  numbering: "1",
+  number-align: top + right,
+)
+#set text(font: "Times New Roman", size: 12pt, lang: "pt")
+#set par(justify: true, leading: 1em, spacing: 1em, first-line-indent: (amount: 1.25cm, all: true))
+#set heading(numbering: "1.1")
+#show heading: set text(size: 12pt)
+#show heading.where(level: 1): it => block(above: 1.2em, below: 0.7em, upper(it))
+#show heading.where(level: 2): it => block(above: 0.9em, below: 0.5em, it)
+#set enum(numbering: "a)")
+#show raw.where(block: true): set text(size: 8pt)
+#show raw.where(block: true): set par(leading: 0.4em)
+
+// Título de tabela/quadro (acima) e fonte (abaixo), em 10 pt, sem recuo
+#let legenda(corpo) = block(above: 1em, below: 0.4em, align(center, text(size: 10pt, corpo)))
+#let fonte(corpo) = block(above: 0.4em, below: 1em, text(size: 10pt, corpo))
+
+#set par(first-line-indent: 0cm)
+#set par(leading: 0.65em)
+#align(center)[
+  INSTITUTO FEDERAL DO MARANHÃO \
+  Bacharelado em Sistemas de Informação \
+  Introdução à Ciência de Dados \
+  Prof. Dr. Josenildo Silva \
+  José Pedro Santos dos Santos (20251SI0025) \
+  Gabriel Bezerra Silva (SI1611011-21)
+
+  #v(0.3cm)
+  #text(weight: "bold")[ATIVIDADE PRÁTICA DA ETAPA 2: DA CAMADA TRUSTED AO GOLD]
+]
+#set par(leading: 1em, first-line-indent: (amount: 1.25cm, all: true))
+```
+
+# A coleta e o que mudou desde a Etapa 1
+
+A coleta analisada é de 16/11/2026 e cobre todos os contratos publicados no Portal Nacional de Contratações Públicas (PNCP) em agosto de 2026: 179.260 contratos, baixados dia a dia (BRASIL, 2026). A população vem do Censo 2022, com 5.570 municípios (IBGE, 2026). Chegaram à camada trusted 29.919 contratos de saúde de órgãos municipais, em 1.949 municípios, e outros 397 foram para a quarentena por valor zero ou negativo.
+
+Em relação à Etapa 1, foram feitas três correções, resumidas na Tabela 1:
+
+1. coleta incompleta: o `ingest.py` pedia o ano de 2026 e parava em 200 páginas. Como a API ordena por data de publicação, ficavam só os 10.000 primeiros contratos, publicados entre 1 e 6/01/2026, de 1,84 milhão no ano (0,5%). Além disso, se uma página falhasse, o script salvava o que tinha e marcava a coleta como completa. Agora ele coleta um período fechado, um arquivo por dia, e só marca um dia como completo quando a quantidade baixada bate com o total da API;
+2. chave errada: a Etapa 1 usava `numeroContratoEmpenho` como chave, e o diagnóstico afirmava que não havia duplicatas. Esse número se repete entre órgãos, com 68.763 repetições nos 179.260 contratos de agosto. A chave passou a ser `numeroControlePNCP`, única em todos eles, e o contrato Pandera agora exige essa unicidade;
+3. esfera do órgão: o filtro incluía contratos de saúde de órgãos estaduais e federais sediados no município, como a Polícia Civil do Ceará em Fortaleza, o que inflava o per capita das capitais. Agora ficam só os órgãos municipais.
+
+
+```{=typst}
+#block(breakable: false)[
+  #legenda[Tabela 1 – Comparação entre a Etapa 1 e a Etapa 2]
+  #table(
+    columns: (2fr, 1fr, 1fr),
+    inset: (x: 5pt, y: 3pt),
+    align: (left, right, right),
+    stroke: (x, y) => if y <= 1 { (top: 0.5pt) },
+    table.header([], [Etapa 1], [Etapa 2]),
+    [período de publicação], [01 a 06/01/2026], [01 a 31/08/2026],
+    [contratos brutos], [10.000], [179.260],
+    [contratos na trusted], [2.088], [29.919],
+    [contratos na quarentena], [24], [397],
+    [municípios grandes / médios / pequenos], [31 / 116 / 179], [35 / 397 / 1.517],
+    table.hline(stroke: 0.5pt, position: bottom),
+    [per capita mediano, pequenos ÷ médios], [cerca de 5 vezes], [cerca de 1,5 vez],
+  )
+  #fonte[Fonte: elaborada pelos autores (2026).]
+]
+```
+
+# A exploração
+
+A parte guardada são os contratos publicados de 25 a 31/08/2026 (6.630, cerca de 22%). O dado tem data, então o corte é por tempo. É a última semana completa do mês, e o corte usa a data de publicação porque é por ela que a coleta foi feita. A exploração usa os 23.289 contratos publicados até 24/08, por meio das views `contratos` e `municipios`.
+
+`#legenda[Quadro 1 – Perguntas analíticas, expectativas e resultados da exploração]`{=typst}
+
+| Pergunta | Expectativa | O que a exploração mostrou |
+|:-------|:-------|:----------------|
+| P1. Pequenos contratam mais saúde por habitante? | sim, bem acima de médios e grandes | só em parte: per capita mediano de R\$ 11,40 nos pequenos, R\$ 7,56 nos médios e R\$ 10,69 nos grandes, com dispersão enorme e o padrão invertido em algumas UFs |
+| P2. Contratos mais caros ou mais contratos? | mais contratos, contratos mais baratos | sim: contrato mediano de R\$ 1,4 mil nos pequenos e R\$ 65 mil nos grandes; 2,8 contratos por 10 mil hab. nos pequenos, 0,06 nos grandes |
+| P3. O que se contrata muda com o porte? | Compras pesam mais nos pequenos | sim: Compras são 45% do valor nos pequenos, 25% nos médios e 12% nos grandes |
+
+`#fonte[Fonte: elaborado pelos autores (2026).]`{=typst}
+
+A comparação da P1 vale só entre municípios que publicaram algum contrato de saúde no período: 1.356 dos 4.913 pequenos, contra 34 dos 41 grandes.
+
+As hipóteses a confirmar na parte guardada são: (H1) o per capita mediano dos pequenos fica acima do dos médios, mas abaixo do dobro; (H2) os pequenos têm mais contratos por 10 mil habitantes, e o valor mediano do contrato não é maior neles; (H3) a fatia de Compras no valor contratado cai com o porte.
+
+# O desenho do modelo
+
+O modelo segue os passos de Kimball e Ross (2013).
+
+## Processo de negócio
+
+A prefeitura contrata bens e serviços de saúde.
+
+## Granularidade
+
+Uma linha por contrato de saúde publicado no PNCP. Uma linha por município seria mais grossa e já responderia ao per capita, mas perderia o fornecedor, a categoria e a data de cada contrato, que a P2 e a P3 precisam; do município não se volta ao contrato. Uma granularidade mais fina, por item, o dado não tem, porque o endpoint de contratos não traz os itens.
+
+## Dimensões
+
+Todas as dimensões têm um único valor por contrato:
+
+1. `dim_data` (data de assinatura): `ano`, `mes` e `dia_semana`. Cobre de 02/08/2021 a 01/09/2026, 1.857 dias, incluindo os dias sem contrato (só 408 têm algum);
+2. `dim_municipio`: `uf` e `porte`, além de `populacao` e `codigoIbge`;
+3. `dim_fornecedor`: `nome_fornecedor` e `tipo_pessoa` (PJ/PF). O mesmo CNPJ aparece com grafias diferentes (9.495 pares CNPJ-nome para 8.015 CNPJs), e a dimensão guarda um nome por CNPJ;
+4. `dim_categoria`: `categoria` e `e_bem` (bem ou serviço);
+5. dimensões degeneradas na fato: `numeroControlePNCP` e `numeroContratoEmpenho`.
+
+## Medidas
+
+A única medida é `valor_global`, que se soma sem problema. O `valor_per_capita` da trusted é uma razão e não foi para a fato: somado entre contratos, daria um número sem sentido. Ele se calcula como a soma do valor dividida pela população do município.
+
+## Outra granularidade
+
+As colunas `populacao_cidade` e `porte_municipio` medem o município, não o contrato. Repetida na fato, a população seria somada uma vez por contrato. Por isso as duas ficaram na `dim_municipio`.
+
+## Fato agregada
+
+A `fato_municipio` atende a P1 (per capita por porte). Tem uma linha por município, com `contratos` e `valor_global`; ficam os filtros de município, UF e porte, e perdem-se a data, o fornecedor, a categoria e a chave `numeroControlePNCP`.
+
+## Conferência do gold
+
+O gold tem exatamente as seis tabelas do desenho, e duas execuções seguidas geram arquivos idênticos. O Quadro 2 mostra a execução normal do `model.py`. No Quadro 3, o `generate_series` foi trocado por `range`, a `dim_data` perde o último dia (01/09/2026, com 6 contratos) e o script para antes de gravar.
+
+```{=typst}
+#block(breakable: false)[
+  #legenda[Quadro 2 – Execução normal do model.py]
+  #raw(read("saidas/model_normal.txt"), block: true)
+  #fonte[Fonte: elaborado pelos autores (2026).]
+]
+
+#block(breakable: false)[
+  #legenda[Quadro 3 – Execução com uma data faltando na dimensão]
+  #raw(read("saidas/model_parada.txt"), block: true)
+  #fonte[Fonte: elaborado pelos autores (2026).]
+]
+```
+
+# Onde a equipe travou
+
+A exploração precisou ser refeita. A primeira versão usava a coleta da Etapa 1, com só seis dias de janeiro, e mostrava os municípios pequenos com cerca de cinco vezes o per capita dos médios; com agosto de 2026 completo, a diferença caiu para cerca de 1,5 vez, e a hipótese H1 foi reescrita. Na primeira tentativa também estavam errados a chave do contrato (`numeroContratoEmpenho` se repete entre órgãos), a inclusão de órgãos estaduais e federais e o PDF do diagnóstico, que dependia de LaTeX e falhou quando testamos a sequência num clone novo. Ficou sem resposta satisfatória a comparação justa da P1: só 28% dos municípios pequenos publicaram contrato de saúde no mês, e não decidimos se o certo é comparar só quem contratou ou contar os demais como zero.
+
+# Uso de IA
+
+Foi utilizado o Claude Code (Anthropic), assistente de programação baseado em IA, para revisar o código e os dados da Etapa 1, o que apontou a chave repetida, a inclusão de órgãos de outras esferas e a coleta incompleta; para reescrever o `ingest.py` com a coleta dia a dia; para escrever o `model.py`, as consultas e os gráficos do `exploracao.qmd` e um rascunho deste relatório; e para testar a sequência de comandos da atividade num clone novo do repositório. A equipe definiu o período de coleta, revisou o código e conferiu os números antes da entrega.
+
+```{=typst}
+#heading(numbering: none)[Referências]
+#set par(first-line-indent: 0cm, justify: false, leading: 0.65em, spacing: 1.2em)
+
+BRASIL. Portal Nacional de Contratações Públicas. _API de consultas do PNCP_. Brasília, 2026. Disponível em: https://pncp.gov.br/api/consulta. Acesso em: 16 nov. 2026.
+
+IBGE. _Sistema IBGE de Recuperação Automática (SIDRA)_: tabela 4709. Rio de Janeiro, 2026. Disponível em: https://apisidra.ibge.gov.br. Acesso em: 4 out. 2026.
+
+KIMBALL, Ralph; ROSS, Margy. _The data warehouse toolkit_: the definitive guide to dimensional modeling. 3. ed. Indianapolis: Wiley, 2013.
+```
