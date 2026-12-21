@@ -9,7 +9,7 @@ execute:
 ---
 
 ```{=typst}
-// Slides 16:9, formato acadêmico. Azul é sempre o município pequeno; o resto é cinza.
+// Slides 16:9, para a coordenação que decide. Azul é sempre o município pequeno; o resto é cinza.
 #let azul = rgb("#2a78d6")
 #let azul_escuro = rgb("#1b3d6d")
 #let cinza = rgb("#b4bdc9")
@@ -187,59 +187,45 @@ typst(f"""
 #align(center, text(size: 17pt, fill: tinta2)[Bacharelado em Sistemas de Informação · Introdução à Ciência de Dados])
 #v(1fr)
 #align(center, block(width: 30cm, text(font: serifa, size: 40pt, weight: "bold", fill: azul_escuro,
-  par(leading: 0.4em)[Municípios pequenos pagam mais por saúde?])))
+  par(leading: 0.4em)[Municípios pequenos compram saúde sem escala])))
 #v(0.4cm)
-#align(center, block(width: 26cm, text(size: 22pt, fill: tinta2)[Uma análise dos contratos públicos de saúde publicados no PNCP em julho e agosto de 2026]))
+#align(center, block(width: 26cm, text(size: 22pt, fill: tinta2)[Contratos de saúde que as prefeituras publicaram no PNCP em julho e agosto de 2026]))
 #v(1fr)
 #align(center, text(size: 18pt)[{nomes}])
 #v(0.4cm)
-#align(center, text(size: 15pt, fill: tinta2)[Prof. Dr. Josenildo Silva · Seminário de encerramento da disciplina · 21 de dezembro de 2026])
+#align(center, text(size: 15pt, fill: tinta2)[Prof. Dr. Josenildo Silva · 21 de dezembro de 2026])
 """)
 
-# --- Roteiro ---
-typst("""
-#slide("Roteiro")[Roteiro da apresentação][
-  #set text(size: 23pt)
-  #grid(columns: (1fr, 1fr), column-gutter: 2cm,
-    numerada([Introdução e motivação], [Fontes de dados: PNCP e IBGE], [Metodologia OSEMN], [Resultados]),
-    grid(columns: (1.3cm, 1fr), row-gutter: 0.8cm,
-      ..([Validação na semana guardada], [Limitações], [Conclusões e trabalhos futuros])
-        .enumerate().map(((i, x)) => (text(fill: azul, weight: "bold")[#(i + 5)], x)).flatten()),
+# --- Começo: quem decide e a ideia em uma frase (a mesma do relatório) ---
+typst(f"""
+#slide("Para quem é esta apresentação")[Coordenação de apoio aos municípios da Secretaria Estadual de Saúde][
+  #itens(largura: 6.5cm,
+    ([O que decide], [Como apoiar a compra de saúde dos municípios pequenos.]),
+    ([O que mostramos], [Em agosto de 2026, o município pequeno típico contratou {t("per_capita_mediano", "Pequeno").replace("$", "\\$")} de saúde por habitante, e o médio, {t("per_capita_mediano", "Médio").replace("$", "\\$")}.]),
   )
+  #v(0.9cm)
+  #caixa[#text(size: 24pt)[O município pequeno contrata mais saúde por habitante porque divide quase os mesmos contratos por muito menos gente, e não porque cada contrato é maior. #text(fill: azul, weight: "semibold")[Testem a compra conjunta com um grupo de municípios pequenos antes de ampliar.]]]
 ]
 """)
 
-# --- 1 Introdução ---
+# --- Contexto ---
 typst(f"""
-#slide("1 · Introdução e motivação")[Por que estudar os contratos de saúde dos municípios?][
+#slide("Contexto")[Quase 9 em cada 10 municípios são pequenos, e todos compram saúde][
   #grid(columns: (1fr,) * 3, column-gutter: 1.1cm,
     etapa("Municípios pequenos", "{round(100 * pequenos_brasil / len(populacoes))}%", [dos {n(len(populacoes))} municípios do país têm menos de 50 mil habitantes ({n(pequenos_brasil)}, Censo 2022).]),
     etapa("Piso constitucional", "15%", [da receita de impostos é o mínimo que todo município aplica em saúde (LC 141/2012).]),
     etapa("Peso no PNCP", "1 em cada 5", [contratos publicados em julho e agosto de 2026 é de saúde ({n(bruto["saude"])} de {n(brutos)}).]),
   )
-  #v(1.1cm)
-  #caixa[#text(size: 22pt)[Todo município compra remédio, exame e insumo, seja de que tamanho for. Sem escala de compra, #text(fill: azul, weight: "semibold")[o município pequeno acaba pagando mais por habitante?]]]
-]
-""")
-
-typst("""
-#slide("1 · Introdução e motivação")[Pergunta de pesquisa e hipóteses][
-  #caixa[#text(size: 23pt)[Entre municípios de mesmo porte populacional, os municípios pequenos pagam um valor per capita muito mais alto em itens de saúde?]]
-  #v(0.8cm)
-  #itens(largura: 2.2cm,
-    ([H1], [O valor contratado por habitante no pequeno típico fica acima do médio, mas abaixo do dobro.]),
-    ([H2], [O pequeno faz mais contratos por habitante, e o valor de cada contrato não é maior nele.]),
-    ([H3], [A fatia de Compras (medicamentos e insumos) no valor contratado cai com o porte.]),
-  )
   #v(0.5cm)
-  #apoio[Porte pelo Censo 2022: pequeno, menos de 50 mil habitantes; médio, de 50 mil a menos de 500 mil; grande, 500 mil ou mais. \\
-  As hipóteses foram escritas na exploração, antes de olhar a semana guardada.]
+  #caixa[#text(size: 20pt)[Todo município compra remédio, exame e insumo, seja de que tamanho for. Sem escala de compra, #text(fill: azul, weight: "semibold")[o município pequeno acaba pagando mais por habitante?]]]
+  #v(0.3cm)
+  #apoio[Porte pelo Censo 2022: pequeno, menos de 50 mil habitantes; médio, de 50 mil a menos de 500 mil; grande, 500 mil ou mais.]
 ]
 """)
 
-# --- 2 Fontes de dados ---
+# --- Fonte ---
 typst(f"""
-#slide("2 · Fontes de dados")[PNCP: o portal oficial das contratações públicas][
+#slide("Fonte")[PNCP: o portal oficial das contratações públicas][
   #grid(columns: (1.3fr, 1fr), column-gutter: 1.2cm,
     [
       #set text(size: 17pt)
@@ -266,9 +252,9 @@ typst(f"""
 ]
 """)
 
-# --- 3 Metodologia ---
+# --- Como chegamos ao número: trusted, gold e catálogo ---
 typst(f"""
-#slide("3 · Metodologia")[Da fonte ao catálogo de métricas, em camadas][
+#slide("Como chegamos ao número")[Da fonte ao catálogo de métricas, em camadas][
   #grid(columns: (1fr,) * 4, column-gutter: 0.9cm,
     etapa("Obtain · raw", "{n(brutos)}", [contratos de todas as áreas, publicados no PNCP em {dias} dias, cada dia conferido com a API.]),
     etapa("Scrub · trusted", "{n(na_trusted)}", [contratos de saúde, só de órgãos municipais, validados por um contrato de dados. {n(na_quarentena)} foram para a quarentena.]),
@@ -282,7 +268,7 @@ typst(f"""
 
 # "Cerca de 5 vezes" é o resultado da Etapa 1, registrado no relatório da Etapa 2
 typst(f"""
-#slide("3 · Metodologia")[Quatro decisões sustentam a resposta][
+#slide("Como chegamos ao número")[Quatro decisões sustentam a resposta][
   #itens(
     ([Coletar meses inteiros], [A Etapa 1 tinha 6 dias de janeiro e incluía órgãos estaduais e federais. Corrigido, a diferença foi de cerca de 5 para {t("razao_per_capita", casas=1).split()[0]} vez.]),
     ([Pôr o impossível em quarentena], [Seis contratos acima de R\\$ 50 mil por habitante somavam mais que os outros {n(na_trusted)} juntos.]),
@@ -292,9 +278,9 @@ typst(f"""
 ]
 """)
 
-# --- 4 Resultados ---
+# --- Meio: um achado por slide ---
 typst(f"""
-#slide("4 · Resultados")[O município pequeno contratou 1,6 vez o valor por habitante do médio][
+#slide("O que encontramos")[O município pequeno contratou 1,6 vez o valor por habitante do médio][
   {barras("per_capita_mediano", 2)}
   #v(0.6cm)
   #apoio[Valor contratado em saúde por habitante no município típico (mediana), agosto de 2026.]
@@ -302,7 +288,7 @@ typst(f"""
 """)
 
 typst(f"""
-#slide("4 · Resultados")[O contrato não é maior: \\ R\\$~42 mil no pequeno, R\\$~59 mil no médio][
+#slide("O que encontramos")[O contrato não é maior: \\ R\\$~42 mil no pequeno, R\\$~59 mil no médio][
   {barras("valor_mediano_contrato", 0, FORMAL)}
   #v(0.6cm)
   #apoio[Valor do contrato formal típico (mediana), agosto de 2026. \\
@@ -311,7 +297,7 @@ typst(f"""
 """.replace("R$ ", "R\\$ ").replace('"R\\$ ', '"R$ '))
 
 typst(f"""
-#slide("4 · Resultados")[O pequeno fez 3 contratos, e o médio, 4, \\ para sete vezes mais gente][
+#slide("O que encontramos")[O pequeno fez 3 contratos, e o médio, 4, \\ para sete vezes mais gente][
   #grid(columns: (4cm, 7cm, 1fr), row-gutter: 1.1cm, align: top,
     ..unidades("Pequeno", {int(contratos["Pequeno"])}, {round(gente["Pequeno"] / 1000)}, "{t("populacao_mediana", "Pequeno")}", azul),
     ..unidades("Médio", {int(contratos["Médio"])}, {round(gente["Médio"] / 1000)}, "{t("populacao_mediana", "Médio")}", cinza),
@@ -323,9 +309,9 @@ typst(f"""
 ]
 """)
 
-# --- 5 Validação ---
+# --- Conferência na semana guardada e painel ---
 typst(f"""
-#slide("5 · Validação")[Na semana guardada, o pequeno ficou acima do médio][
+#slide("Conferência")[Na semana guardada, o pequeno ficou acima do médio][
   #grid(columns: (9cm, regua, 1fr), column-gutter: 0.8cm, row-gutter: 0.5cm, align: horizon,
     [Contratos por habitante], intervalo({H2["observada"]}, {H2["ic_baixo"]}, {H2["ic_alto"]}, 13, azul), text(size: 26pt, weight: "bold")[{n(H2["observada"], 1)}],
     [Valor por habitante], intervalo({H1["observada"]}, {H1["ic_baixo"]}, {H1["ic_alto"]}, 13, azul), text(size: 26pt, weight: "bold")[{n(H1["observada"], 1)}],
@@ -333,22 +319,22 @@ typst(f"""
   )
   #v(0.4cm)
   #itens(
-    ([H2 confirmada], [Mais contratos por habitante: de {n(H2["ic_baixo"], 1)} a {n(H2["ic_alto"], 1)} vezes, com 95% de confiança.]),
-    ([H1 sem decisão], [O pequeno fica acima, mas os dados não dizem se chega ao dobro: de {n(H1["ic_baixo"], 1)} a {n(H1["ic_alto"], 1)} vezes.]),
-    ([H3 sem decisão], [Não dá para dizer se Compras pesam mais no pequeno (Apêndice B).]),
+    ([Mais contratos: confirmado], [O pequeno fez de {n(H2["ic_baixo"], 1)} a {n(H2["ic_alto"], 1)} vezes os contratos por habitante do médio, com 95% de confiança.]),
+    ([Valor: sem decisão], [O pequeno fica acima do médio, mas os dados não dizem se chega ao dobro: de {n(H1["ic_baixo"], 1)} a {n(H1["ic_alto"], 1)} vezes.]),
+    ([Compras: sem decisão], [Não dá para dizer se Compras pesam mais no pequeno (Apêndice B).]),
   )
 ]
 """)
 
 typst("""
-#slide("5 · Validação")[No painel, cada estado tem a sua resposta][
+#slide("Conferência")[No painel, cada estado tem a sua resposta][
   #align(center, box(stroke: 0.6pt + linha, radius: 6pt, clip: true, image("../../analises/saidas/painel_estados.png", height: 10.8cm)))
 ]
 """)
 
-# --- 6 Limitações ---
+# --- O que os dados não provam ---
 typst(f"""
-#slide("6 · Limitações")[O que os dados não permitem afirmar][
+#slide("Limites")[O que os dados não provam][
   #itens(
     ([Não vemos preço unitário], [O PNCP traz o valor do contrato, e não o de cada item.]),
     ([Escala é a nossa leitura], [Idade da população e rede de saúde também podem explicar a diferença.]),
@@ -359,49 +345,17 @@ typst(f"""
 ]
 """)
 
-# --- 7 Conclusões ---
+# --- Fim: o chamado à ação, o mesmo pedido do relatório ---
 typst(f"""
-#slide("7 · Conclusões")[Conclusões][
+#slide("O pedido")[Testem a compra conjunta com um grupo de municípios pequenos antes de ampliar][
   #set text(size: 22pt)
   #numerada(
-    [*Sim, em parte.* O pequeno típico contratou {t("razao_per_capita", casas=1)} o valor por habitante do médio, e não "muito mais".],
-    [*A diferença vem da quantidade, e não do preço.* O contrato do pequeno não é maior; ele faz {t("razao_contratos_10mil", casas=0)} os contratos por habitante.],
-    [*O método mudou a resposta.* Com a coleta da Etapa 1, a diferença parecia ser de cerca de 5 vezes.],
-    [*A resposta varia por estado.* Em alguns, o pequeno contratou menos que o médio.],
+    [*Comecem por medicamentos e insumos.* Compras são {t("num_contratos", "Pequeno", recorte="categoria = 'Compras'")} dos {t("num_contratos", "Pequeno")} registros dos pequenos em agosto.],
+    [*Sorteiem os municípios que entram primeiro* numa ata conjunta. Os outros pequenos servem de comparação.],
+    [*Meçam o preço por item e a falta de item,* que o PNCP não mostra hoje.],
   )
-]
-""")
-
-typst(f"""
-#slide("7 · Trabalhos futuros")[Como testar a hipótese de escala][
-  #set text(size: 22pt)
-  #numerada(
-    [Coletar mais meses, para separar a época do ano da diferença entre portes.],
-    [Buscar o preço de cada item, que o endpoint de contratos não traz.],
-    [Testar a compra conjunta com sorteio: municípios pequenos sorteados entram primeiro numa ata conjunta, e os outros servem de comparação.],
-    [Começar por medicamentos e insumos: Compras são {t("num_contratos", "Pequeno", recorte="categoria = 'Compras'")} dos {t("num_contratos", "Pequeno")} registros dos pequenos.],
-  )
-  #v(0.5cm)
-  #caixa[#text(size: 20pt)[Se o preço por item cair sem faltar item, a falta de escala explica a diferença.]]
-]
-""")
-
-# --- Referências ---
-typst("""
-#slide("Referências")[Referências][
-  #set text(size: 16.5pt)
-  #set par(leading: 0.5em, spacing: 0.75em)
-  BRASIL. Lei Complementar nº 141, de 13 de janeiro de 2012. Regulamenta o § 3º do art. 198 da Constituição Federal para dispor sobre os valores mínimos a serem aplicados anualmente em ações e serviços públicos de saúde. Brasília, DF: Presidência da República, 2012.
-
-  BRASIL. Lei nº 14.133, de 1º de abril de 2021. Lei de Licitações e Contratos Administrativos. Brasília, DF: Presidência da República, 2021.
-
-  BRASIL. Portal Nacional de Contratações Públicas. _API de consultas do PNCP_. Brasília, 2026. Disponível em: https://pncp.gov.br/api/consulta. Acesso em: 19 dez. 2026.
-
-  BRUCE, Peter; BRUCE, Andrew. _Practical statistics for data scientists_: 50 essential concepts. Sebastopol: O'Reilly, 2017.
-
-  IBGE. _Sistema IBGE de Recuperação Automática (SIDRA)_: tabela 4709. Rio de Janeiro, 2026. Disponível em: https://apisidra.ibge.gov.br. Acesso em: 4 out. 2026.
-
-  KIMBALL, Ralph; ROSS, Margy. _The data warehouse toolkit_: the definitive guide to dimensional modeling. 3. ed. Indianapolis: Wiley, 2013.
+  #v(0.7cm)
+  #caixa[#text(size: 21pt)[Se o preço por item cair sem faltar item, a falta de escala explica a diferença, e #text(fill: azul, weight: "semibold")[vale ampliar a compra conjunta para os outros municípios pequenos.]]]
 ]
 """)
 
@@ -409,9 +363,9 @@ typst("""
 typst("""
 #pagebreak(weak: true)
 #v(1fr)
-#align(center, text(font: serifa, size: 44pt, weight: "bold", fill: azul_escuro)[Obrigado!])
-#v(0.4cm)
-#align(center, text(size: 24pt, fill: tinta2)[Perguntas?])
+#align(center, text(font: serifa, size: 44pt, weight: "bold", fill: azul_escuro)[Perguntas?])
+#v(0.6cm)
+#align(center, block(width: 26cm, text(size: 22pt, fill: tinta2)[O pedido: testar a compra conjunta com municípios pequenos sorteados antes de ampliar.]))
 #v(1.2cm)
 #align(center, text(size: 17pt, fill: tinta2)[Código, dados de saída e painel: github.com/pedrossantos94/ATV01_Ciencia_Dados])
 #v(1fr)
@@ -453,4 +407,23 @@ TABELAS = [("fato_contratos", "um contrato publicado"), ("fato_municipio", "um m
 assert {x for x, _ in TABELAS} == set(linhas)
 typst('#slide("Apêndice C")[As tabelas da camada gold][#tabela((7cm, 1fr, 4cm), (left, left, right), [tabela], [uma linha é], [linhas], '
       + ", ".join(f'"{nome}", "{o_que}", "{n(linhas[nome])}"' for nome, o_que in TABELAS) + ")]")
+
+# --- Apêndice D: referências ---
+typst("""
+#slide("Apêndice D")[Referências][
+  #set text(size: 16.5pt)
+  #set par(leading: 0.5em, spacing: 0.75em)
+  BRASIL. Lei Complementar nº 141, de 13 de janeiro de 2012. Regulamenta o § 3º do art. 198 da Constituição Federal para dispor sobre os valores mínimos a serem aplicados anualmente em ações e serviços públicos de saúde. Brasília, DF: Presidência da República, 2012.
+
+  BRASIL. Lei nº 14.133, de 1º de abril de 2021. Lei de Licitações e Contratos Administrativos. Brasília, DF: Presidência da República, 2021.
+
+  BRASIL. Portal Nacional de Contratações Públicas. _API de consultas do PNCP_. Brasília, 2026. Disponível em: https://pncp.gov.br/api/consulta. Acesso em: 19 dez. 2026.
+
+  BRUCE, Peter; BRUCE, Andrew. _Practical statistics for data scientists_: 50 essential concepts. Sebastopol: O'Reilly, 2017.
+
+  IBGE. _Sistema IBGE de Recuperação Automática (SIDRA)_: tabela 4709. Rio de Janeiro, 2026. Disponível em: https://apisidra.ibge.gov.br. Acesso em: 4 out. 2026.
+
+  KIMBALL, Ralph; ROSS, Margy. _The data warehouse toolkit_: the definitive guide to dimensional modeling. 3. ed. Indianapolis: Wiley, 2013.
+]
+""")
 ```
