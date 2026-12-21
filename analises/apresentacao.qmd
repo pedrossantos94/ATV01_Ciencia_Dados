@@ -9,31 +9,49 @@ execute:
 ---
 
 ```{=typst}
-// Slides 16:9. Azul é sempre o município pequeno; o resto é cinza.
+// Slides 16:9, formato acadêmico. Azul é sempre o município pequeno; o resto é cinza.
 #let azul = rgb("#2a78d6")
+#let azul_escuro = rgb("#1b3d6d")
 #let cinza = rgb("#b4bdc9")
 #let tinta = rgb("#101b2b")
 #let tinta2 = rgb("#51607a")
 #let linha = rgb("#d5dce5")
-#set page(width: 33.87cm, height: 19.05cm, margin: (x: 2.2cm, top: 1.7cm, bottom: 1.5cm), numbering: none,
-  footer: context align(right, text(size: 12pt, fill: tinta2, counter(page).display())))
+#let fundo = rgb("#f2f5f9")
+#let serifa = "Cambria"
+
+#set page(width: 33.87cm, height: 19.05cm, margin: (x: 2.2cm, top: 1.9cm, bottom: 1.7cm),
+  header: context if counter(page).get().first() > 1 {
+    set text(size: 11pt, fill: tinta2)
+    grid(columns: (1fr, auto), [Contratações em saúde nos municípios brasileiros], [Introdução à Ciência de Dados · IFMA])
+    v(-0.2cm)
+    line(length: 100%, stroke: 0.6pt + linha)
+  },
+  footer: context if counter(page).get().first() > 1 {
+    set text(size: 11pt, fill: tinta2)
+    grid(columns: (1fr, auto), [Santos dos Santos e Bezerra Silva, 2026],
+      [#counter(page).display() / #counter(page).final().first()])
+  })
 #set text(font: "Segoe UI", size: 20pt, fill: tinta, lang: "pt", hyphenate: false)
 #set par(justify: false, leading: 0.6em, spacing: 0.9em)
 
-#let slide(titulo, corpo) = {
+// Cada slide traz a seção acima do título
+#let slide(secao, titulo, corpo) = {
   pagebreak(weak: true)
-  block(width: 29.4cm, below: 1.4cm, text(size: 33pt, weight: "semibold", par(leading: 0.42em, titulo)))
+  text(size: 14pt, fill: azul, weight: "semibold", tracking: 0.08em, upper(secao))
+  v(0.15cm)
+  block(width: 29.4cm, below: 1.1cm, text(font: serifa, size: 31pt, weight: "bold", fill: azul_escuro, par(leading: 0.42em, titulo)))
   corpo
 }
-#let apoio(corpo) = text(size: 18pt, fill: tinta2, corpo)
+#let apoio(corpo) = text(size: 17pt, fill: tinta2, corpo)
+#let caixa(corpo) = block(fill: fundo, inset: (x: 0.8cm, y: 0.6cm), radius: 6pt, width: 100%, corpo)
 
 // Barras por porte: (nome, proporção da maior, valor escrito, destaque)
-#let barras(dados) = grid(columns: (3.6cm, 1fr), row-gutter: 0.75cm, align: horizon,
+#let barras(dados) = grid(columns: (3.6cm, 1fr), row-gutter: 0.7cm, align: horizon,
   ..dados.map(d => (
     text(size: 22pt, d.at(0)),
     stack(dir: ltr, spacing: 0.35cm,
-      rect(width: calc.max(d.at(1) * 20cm, 0.1cm), height: 2.1cm, fill: if d.at(3) { azul } else { cinza }, radius: (right: 4pt)),
-      align(horizon, box(height: 2.1cm, align(horizon, text(size: 26pt, weight: if d.at(3) { "bold" } else { "regular" }, d.at(2)))))),
+      rect(width: calc.max(d.at(1) * 20cm, 0.1cm), height: 1.9cm, fill: if d.at(3) { azul } else { cinza }, radius: (right: 4pt)),
+      align(horizon, box(height: 1.9cm, align(horizon, text(size: 26pt, weight: if d.at(3) { "bold" } else { "regular" }, d.at(2)))))),
   )).flatten())
 
 // Um quadrado por contrato, um ponto por mil habitantes
@@ -55,15 +73,19 @@ execute:
   place(left + horizon, dx: regua * obs / maximo - 0.3cm, circle(radius: 0.3cm, fill: cor))
 })
 
-#let etapa(camada, numero, texto) = block(stroke: (top: 2.5pt + tinta), inset: (top: 0.45cm), width: 100%, {
-  text(size: 18pt, fill: tinta2, camada); linebreak()
+// Número grande com legenda, separado por um traço no topo
+#let etapa(camada, numero, texto) = block(stroke: (top: 2.5pt + azul_escuro), inset: (top: 0.45cm), width: 100%, {
+  text(size: 17pt, fill: tinta2, camada); linebreak()
   text(size: 33pt, weight: "semibold", numero)
   v(0.1cm)
   text(size: 17pt, texto)
 })
 
-#let itens(..pares) = grid(columns: (9.2cm, 1fr), column-gutter: 0.8cm, row-gutter: 1cm,
+#let itens(largura: 9.2cm, ..pares) = grid(columns: (largura, 1fr), column-gutter: 0.8cm, row-gutter: 0.85cm,
   ..pares.pos().map(p => (text(weight: "semibold", p.at(0)), text(fill: tinta2, p.at(1)))).flatten())
+
+#let numerada(..xs) = grid(columns: (1.3cm, 1fr), row-gutter: 0.8cm,
+  ..xs.pos().enumerate().map(((i, x)) => (text(fill: azul, weight: "bold")[#(i + 1)], x)).flatten())
 
 #let tabela(colunas, alinhamento, tamanho: 16pt, ..celulas) = text(size: tamanho, table(columns: colunas, align: alinhamento, inset: (x: 6pt, y: 7pt),
   stroke: (x, y) => if y > 0 { (top: 0.6pt + linha) }, ..celulas))
@@ -80,8 +102,9 @@ import pandas as pd
 
 sys.path.insert(0, "src")
 from catalogo import CATALOGO, conferir, consulta, formatar
+from transform import PADRAO_SAUDE
 
-# Todo número vem do catálogo, do hipoteses.csv ou da contagem das camadas; aqui não há fórmula de métrica.
+# Todo número vem do catálogo, do hipoteses.csv ou da contagem dos arquivos; aqui não há fórmula de métrica.
 serie = conferir()
 JULHO, AGOSTO = serie.index[-2], serie.index[-1]
 FORMAL = "instrumento = 'Contrato (termo inicial)'"
@@ -112,14 +135,26 @@ def barras(metrica, casas, recorte="TRUE"):
 
 
 # As camadas, contadas nos próprios arquivos
-brutos = sum(json.loads(p.read_text(encoding="utf-8"))["total_registros"]
-             for p in Path("data/raw/.meta").glob(".checkpoint_pncp_2026-0[78]-*.json"))
-dias = len(list(Path("data/raw/.meta").glob(".checkpoint_pncp_2026-0[78]-*.json")))
+checkpoints = list(Path("data/raw/.meta").glob(".checkpoint_pncp_2026-0[78]-*.json"))
+brutos = sum(json.loads(p.read_text(encoding="utf-8"))["total_registros"] for p in checkpoints)
+dias = len(checkpoints)
 na_trusted, soma = duckdb.sql("SELECT COUNT(*), SUM(valorGlobal) FROM 'data/trusted/contratos_saude.parquet'").fetchone()
 na_quarentena = duckdb.sql("SELECT COUNT(*) FROM 'data/quarentena/rejeitados.parquet'").fetchone()[0]
 impossiveis, soma_impossiveis = duckdb.sql("""SELECT COUNT(*), SUM(valorGlobal) FROM 'data/quarentena/rejeitados.parquet'
                                               WHERE motivo LIKE '%per_capita_impossivel%'""").fetchone()
 metricas = [m for m in CATALOGO["metricas"].values() if "base" not in m]
+
+# Motivação: o que o dado bruto do PNCP e o Censo dizem antes de qualquer filtro
+bruto = duckdb.sql(f"""
+    SELECT COUNT(*) AS total,
+           COUNT(*) FILTER (WHERE orgaoEntidade.esferaId = 'M') AS municipais,
+           COUNT(*) FILTER (WHERE regexp_matches(lower(objetoContrato), '{PADRAO_SAUDE}')) AS saude,
+           COUNT(DISTINCT categoriaProcesso.nome) AS categorias,
+           COUNT(DISTINCT tipoContrato.nome) AS instrumentos
+    FROM read_json_auto('data/raw/pncp/2026-0[78]-*.json', union_by_name = true)""").df().iloc[0]
+ibge = json.loads(sorted(Path("data/raw").glob("ibge_populacao_*.json"))[-1].read_text(encoding="utf-8"))
+populacoes = [int(x["V"]) for x in ibge if x["V"].isdigit()]
+pequenos_brasil = sum(p < 50_000 for p in populacoes)
 
 h = pd.read_csv("analises/saidas/hipoteses.csv")
 guardada = h[h["parte"] == "guardada"].set_index("comparacao")
@@ -134,6 +169,8 @@ contratos, gente = por_porte("contratos_municipio_mediano"), por_porte("populaca
 assert (contratos["Pequeno"], contratos["Médio"]) == (3, 4) and 7 < gente["Médio"] / gente["Pequeno"] < 8
 assert impossiveis == 6 and soma_impossiveis > soma and dias == 62
 assert H2["veredito"] == "confirmada" and H1["veredito"] == "os dados não decidem" and H1["ic_baixo"] > 1
+assert bruto["total"] == brutos and 0.18 < bruto["saude"] / brutos < 0.22   # "1 em cada 5"
+assert len(populacoes) == 5570 and pequenos_brasil == 4913
 ```
 
 ```{python}
@@ -141,129 +178,251 @@ assert H2["veredito"] == "confirmada" and H1["veredito"] == "os dados não decid
 arquivo = Path("analises/integrantes.txt")
 nomes = (arquivo.read_text(encoding="utf-8").split("\n") if arquivo.exists()
          else ["José Pedro Santos dos Santos", "Gabriel Bezerra Silva"])
-nomes = " · ".join(x.split("(")[0].strip() for x in nomes if x.strip())
+nomes = " \\ ".join(x.strip() for x in nomes if x.strip())
+
+# --- Capa ---
 typst(f"""
-#v(1.2cm)
-#block(width: 27cm, text(size: 50pt, weight: "semibold", par(leading: 0.4em)[Municípios pequenos compram saúde sem escala]))
-#v(0.7cm)
-#block(width: 26cm, text(size: 25pt)[O pequeno contrata mais por habitante porque divide quase os mesmos contratos por muito menos gente. #text(fill: azul, weight: "semibold")[Testem a compra conjunta antes de ampliar.]])
-#v(0.5cm)
-#apoio[Para a coordenação de apoio aos municípios de uma Secretaria Estadual de Saúde]
+#align(center, text(size: 17pt, fill: tinta2)[INSTITUTO FEDERAL DO MARANHÃO \\
+Bacharelado em Sistemas de Informação · Introdução à Ciência de Dados])
 #v(1fr)
-#text(size: 16pt, fill: tinta2)[{nomes} \\
-Introdução à Ciência de Dados · Prof. Dr. Josenildo Silva · IFMA · 21 de dezembro de 2026]
+#align(center, block(width: 30cm, text(font: serifa, size: 40pt, weight: "bold", fill: azul_escuro,
+  par(leading: 0.4em)[Municípios pequenos pagam mais por saúde?])))
+#v(0.4cm)
+#align(center, block(width: 26cm, text(size: 22pt, fill: tinta2)[Uma análise dos contratos públicos de saúde publicados no PNCP em julho e agosto de 2026]))
+#v(1fr)
+#align(center, text(size: 18pt)[{nomes}])
+#v(0.4cm)
+#align(center, text(size: 15pt, fill: tinta2)[Prof. Dr. Josenildo Silva · Seminário de encerramento da disciplina · 21 de dezembro de 2026])
 """)
 
-typst(f"""
-#slide[O município pequeno contratou 1,6 vez o valor por habitante do médio][
-  {barras("per_capita_mediano", 2)}
-  #v(0.7cm)
-  #apoio[Valor contratado em saúde por habitante no município típico (mediana), agosto de 2026. \\
-  Pequeno: menos de 50 mil habitantes. Médio: de 50 mil a menos de 500 mil.]
+# --- Roteiro ---
+typst("""
+#slide("Roteiro")[Roteiro da apresentação][
+  #set text(size: 23pt)
+  #grid(columns: (1fr, 1fr), column-gutter: 2cm,
+    numerada([Introdução e motivação], [Fontes de dados: PNCP e IBGE], [Metodologia OSEMN], [Resultados]),
+    grid(columns: (1.3cm, 1fr), row-gutter: 0.8cm,
+      ..([Validação na semana guardada], [Limitações], [Conclusões e trabalhos futuros])
+        .enumerate().map(((i, x)) => (text(fill: azul, weight: "bold")[#(i + 5)], x)).flatten()),
+  )
 ]
 """)
 
+# --- 1 Introdução ---
 typst(f"""
-#slide[De {n(brutos)} contratos a {len(metricas)} métricas conferidas][
-  #grid(columns: (1fr,) * 4, column-gutter: 0.9cm,
-    etapa("Fonte", "{n(brutos)}", [contratos de todas as áreas, publicados no PNCP em {dias} dias. População do Censo 2022.]),
-    etapa("Trusted", "{n(na_trusted)}", [contratos de saúde, só de órgãos municipais. Outros {n(na_quarentena)} foram para a quarentena.]),
-    etapa("Gold", "2 fatos", [Uma linha por contrato e uma por município em cada mês, com quatro dimensões.]),
-    etapa("Catálogo", "{len(metricas)} métricas", [com fórmula num lugar só, recalculadas por outro caminho. {sum(m["kpi"] for m in metricas)} são KPIs.]),
+#slide("1 · Introdução e motivação")[Por que estudar os contratos de saúde dos municípios?][
+  #grid(columns: (1fr,) * 3, column-gutter: 1.1cm,
+    etapa("Municípios pequenos", "{round(100 * pequenos_brasil / len(populacoes))}%", [dos {n(len(populacoes))} municípios do país têm menos de 50 mil habitantes ({n(pequenos_brasil)}, Censo 2022).]),
+    etapa("Piso constitucional", "15%", [da receita de impostos é o mínimo que todo município aplica em saúde (LC 141/2012).]),
+    etapa("Peso no PNCP", "1 em cada 5", [contratos publicados em julho e agosto de 2026 é de saúde ({n(bruto["saude"])} de {n(brutos)}).]),
   )
-  #v(1.8cm)
-  #text(size: 22pt)[O painel, o relatório e estes slides leem o catálogo. Nenhum tem fórmula própria.]
+  #v(1.1cm)
+  #caixa[#text(size: 22pt)[Todo município compra remédio, exame e insumo, seja de que tamanho for. Sem escala de compra, #text(fill: azul, weight: "semibold")[o município pequeno acaba pagando mais por habitante?]]]
+]
+""")
+
+typst("""
+#slide("1 · Introdução e motivação")[Pergunta de pesquisa e hipóteses][
+  #caixa[#text(size: 23pt)[Entre municípios de mesmo porte populacional, os municípios pequenos pagam um valor per capita muito mais alto em itens de saúde?]]
+  #v(0.8cm)
+  #itens(largura: 2.2cm,
+    ([H1], [O valor contratado por habitante no pequeno típico fica acima do médio, mas abaixo do dobro.]),
+    ([H2], [O pequeno faz mais contratos por habitante, e o valor de cada contrato não é maior nele.]),
+    ([H3], [A fatia de Compras (medicamentos e insumos) no valor contratado cai com o porte.]),
+  )
+  #v(0.5cm)
+  #apoio[Porte pelo Censo 2022: pequeno, menos de 50 mil habitantes; médio, de 50 mil a menos de 500 mil; grande, 500 mil ou mais. \\
+  As hipóteses foram escritas na exploração, antes de olhar a semana guardada.]
+]
+""")
+
+# --- 2 Fontes de dados ---
+typst(f"""
+#slide("2 · Fontes de dados")[PNCP: o portal oficial das contratações públicas][
+  #grid(columns: (1.3fr, 1fr), column-gutter: 1.2cm,
+    [
+      #set text(size: 17pt)
+      #itens(largura: 4.6cm,
+        ([O que é], [Portal criado pela Lei 14.133/2021 (art. 174). União, estados e municípios publicam nele as suas contratações.]),
+        ([Por que é confiável], [Publicar o contrato no PNCP é condição para que ele tenha eficácia (art. 94).]),
+        ([O que oferece], [Contratos, editais e avisos, atas de registro de preço e planos anuais, numa API pública de consulta, sem chave de acesso.]),
+      )
+    ],
+    caixa[
+      #text(size: 16pt, fill: tinta2)[O que usamos de cada contrato]
+      #v(0.1cm)
+      #set text(size: 16pt)
+      - órgão contratante e esfera (municipal, estadual, federal)
+      - município da unidade, com o código IBGE
+      - objeto, categoria do processo e tipo de instrumento
+      - fornecedor (CNPJ ou CPF)
+      - valor global e datas de assinatura e publicação
+    ],
+  )
+  #v(0.4cm)
+  #text(size: 15pt, fill: tinta2)[Coleta: endpoint de contratos, por dia de publicação, 500 por página: {n(brutos)} contratos, de {bruto["categorias"]} categorias e {bruto["instrumentos"]} tipos de instrumento. \\
+  População: IBGE/SIDRA, tabela 4709 (Censo 2022), também por API aberta. As bases se cruzam pelo código IBGE.]
+]
+""")
+
+# --- 3 Metodologia ---
+typst(f"""
+#slide("3 · Metodologia")[Da fonte ao catálogo de métricas, em camadas][
+  #grid(columns: (1fr,) * 4, column-gutter: 0.9cm,
+    etapa("Obtain · raw", "{n(brutos)}", [contratos de todas as áreas, publicados no PNCP em {dias} dias, cada dia conferido com a API.]),
+    etapa("Scrub · trusted", "{n(na_trusted)}", [contratos de saúde, só de órgãos municipais, validados por um contrato de dados. {n(na_quarentena)} foram para a quarentena.]),
+    etapa("Model · gold", "2 fatos", [modelo estrela: uma linha por contrato e uma por município em cada mês, com quatro dimensões.]),
+    etapa("iNterpret · catálogo", "{len(metricas)} métricas", [com fórmula num lugar só, recalculadas por outro caminho. {sum(m["kpi"] for m in metricas)} são KPIs.]),
+  )
+  #v(1.2cm)
+  #caixa[#text(size: 20pt)[*Parte guardada:* as hipóteses saíram dos contratos publicados de 1 a 24 de agosto e foram conferidas nos de 25 a 31, fora da exploração.]]
 ]
 """)
 
 # "Cerca de 5 vezes" é o resultado da Etapa 1, registrado no relatório da Etapa 2
 typst(f"""
-#slide[Quatro decisões sustentam a resposta][
+#slide("3 · Metodologia")[Quatro decisões sustentam a resposta][
   #itens(
     ([Coletar meses inteiros], [A Etapa 1 tinha 6 dias de janeiro e incluía órgãos estaduais e federais. Corrigido, a diferença foi de cerca de 5 para {t("razao_per_capita", casas=1).split()[0]} vez.]),
     ([Pôr o impossível em quarentena], [Seis contratos acima de R\\$ 50 mil por habitante somavam mais que os outros {n(na_trusted)} juntos.]),
     ([Comparar municípios típicos], [Uma fato com uma linha por município, e a mediana: poucos contratos enormes não decidem o resultado.]),
-    ([Guardar a última semana], [As hipóteses saíram de 1 a 24 de agosto e foram conferidas em 25 a 31, fora da exploração.]),
+    ([Testar sem fórmula pronta], [Intervalo de 95% por bootstrap e p-valor por permutação, com mil sorteios e semente fixa.]),
   )
 ]
 """)
 
+# --- 4 Resultados ---
 typst(f"""
-#slide[O contrato não é maior: \\ R\\$~42 mil no pequeno, R\\$~59 mil no médio][
+#slide("4 · Resultados")[O município pequeno contratou 1,6 vez o valor por habitante do médio][
+  {barras("per_capita_mediano", 2)}
+  #v(0.6cm)
+  #apoio[Valor contratado em saúde por habitante no município típico (mediana), agosto de 2026.]
+]
+""")
+
+typst(f"""
+#slide("4 · Resultados")[O contrato não é maior: \\ R\\$~42 mil no pequeno, R\\$~59 mil no médio][
   {barras("valor_mediano_contrato", 0, FORMAL)}
-  #v(0.7cm)
+  #v(0.6cm)
   #apoio[Valor do contrato formal típico (mediana), agosto de 2026. \\
   Com empenhos e outros registros, a distância cresce: {t("valor_mediano_contrato", "Pequeno", 0)} no pequeno e {t("valor_mediano_contrato", "Médio", 0)} no médio.]
 ]
 """.replace("R$ ", "R\\$ ").replace('"R\\$ ', '"R$ '))
 
 typst(f"""
-#slide[O pequeno fez 3 contratos, e o médio, 4, \\ para sete vezes mais gente][
-  #grid(columns: (4cm, 7cm, 1fr), row-gutter: 1.3cm, align: top,
+#slide("4 · Resultados")[O pequeno fez 3 contratos, e o médio, 4, \\ para sete vezes mais gente][
+  #grid(columns: (4cm, 7cm, 1fr), row-gutter: 1.1cm, align: top,
     ..unidades("Pequeno", {int(contratos["Pequeno"])}, {round(gente["Pequeno"] / 1000)}, "{t("populacao_mediana", "Pequeno")}", azul),
     ..unidades("Médio", {int(contratos["Médio"])}, {round(gente["Médio"] / 1000)}, "{t("populacao_mediana", "Médio")}", cinza),
   )
-  #v(0.8cm)
+  #v(0.6cm)
   #text(size: 24pt)[Por habitante, o pequeno faz #text(fill: azul, weight: "bold")[{t("razao_contratos_10mil", casas=0)}] os contratos do médio.]
   #v(0.1cm)
   #apoio[Município típico (mediana), agosto de 2026. Cada quadrado é um contrato; cada ponto, mil habitantes.]
 ]
 """)
 
+# --- 5 Validação ---
 typst(f"""
-#slide[Na semana guardada, o pequeno ficou acima do médio][
-  #grid(columns: (9cm, regua, 1fr), column-gutter: 0.8cm, row-gutter: 0.6cm, align: horizon,
+#slide("5 · Validação")[Na semana guardada, o pequeno ficou acima do médio][
+  #grid(columns: (9cm, regua, 1fr), column-gutter: 0.8cm, row-gutter: 0.5cm, align: horizon,
     [Contratos por habitante], intervalo({H2["observada"]}, {H2["ic_baixo"]}, {H2["ic_alto"]}, 13, azul), text(size: 26pt, weight: "bold")[{n(H2["observada"], 1)}],
     [Valor por habitante], intervalo({H1["observada"]}, {H1["ic_baixo"]}, {H1["ic_alto"]}, 13, azul), text(size: 26pt, weight: "bold")[{n(H1["observada"], 1)}],
     [], box(width: regua, height: 0.8cm, place(dx: regua / 13 - 0.15cm, text(size: 16pt, fill: tinta2)[1: pequeno e médio iguais])), [],
   )
-  #v(0.5cm)
+  #v(0.4cm)
   #itens(
-    ([Confirmado], [Mais contratos por habitante: de {n(H2["ic_baixo"], 1)} a {n(H2["ic_alto"], 1)} vezes, com 95% de confiança.]),
-    ([Os dados não decidem], [Se o valor por habitante chega ao dobro: de {n(H1["ic_baixo"], 1)} a {n(H1["ic_alto"], 1)} vezes.]),
-    ([Os dados não decidem], [Se Compras pesam mais no pequeno. Ficou fora da história.]),
+    ([H2 confirmada], [Mais contratos por habitante: de {n(H2["ic_baixo"], 1)} a {n(H2["ic_alto"], 1)} vezes, com 95% de confiança.]),
+    ([H1 sem decisão], [O pequeno fica acima, mas os dados não dizem se chega ao dobro: de {n(H1["ic_baixo"], 1)} a {n(H1["ic_alto"], 1)} vezes.]),
+    ([H3 sem decisão], [Não dá para dizer se Compras pesam mais no pequeno (Apêndice B).]),
   )
 ]
 """)
 
 typst("""
-#slide[No painel, cada estado tem a sua resposta][
-  #align(center, box(stroke: 0.6pt + linha, radius: 6pt, clip: true, image("saidas/painel_estados.png", height: 13.3cm)))
+#slide("5 · Validação")[No painel, cada estado tem a sua resposta][
+  #align(center, box(stroke: 0.6pt + linha, radius: 6pt, clip: true, image("saidas/painel_estados.png", height: 10.8cm)))
 ]
 """)
 
+# --- 6 Limitações ---
 typst(f"""
-#slide[Os dados não provam que comprar junto \\ sai mais barato][
+#slide("6 · Limitações")[O que os dados não permitem afirmar][
   #itens(
     ([Não vemos preço unitário], [O PNCP traz o valor do contrato, e não o de cada item.]),
     ([Escala é a nossa leitura], [Idade da população e rede de saúde também podem explicar a diferença.]),
-    ([Só entra quem publicou], [{t("municipios_com_contrato", "Pequeno")} dos {n(4913)} municípios pequenos do país tiveram contrato de saúde no mês.]),
+    ([Só entra quem publicou], [{t("municipios_com_contrato", "Pequeno")} dos {n(pequenos_brasil)} municípios pequenos do país tiveram contrato de saúde no mês.]),
     ([O número depende da conta], [Só com contratos formais, a diferença é de {t("razao_per_capita_formal", casas=1)}, e não 1,6.]),
     ([São só dois meses], [Não dá para separar a época do ano, e em alguns estados o pequeno ficou abaixo do médio.]),
   )
 ]
 """)
 
+# --- 7 Conclusões ---
 typst(f"""
-#slide[Testem a compra conjunta com um grupo \\ de pequenos antes de ampliar][
-  #set text(size: 24pt)
-  #grid(columns: (1.4cm, 1fr), row-gutter: 0.95cm,
-    ..([Olhem o próprio estado no painel: onde o pequeno não contrata mais, não é prioridade.],
-       [Convidem municípios pequenos e sorteiem quais entram primeiro na ata conjunta.],
-       [Comecem por medicamentos e insumos: Compras são {t("num_contratos", "Pequeno", recorte="categoria = 'Compras'")} dos {t("num_contratos", "Pequeno")} registros dos pequenos.],
-       [Registrem o preço de cada item nos dois grupos. É o número que falta.],
-       [#text(fill: azul, weight: "semibold")[Ampliem só se o preço cair sem faltar item.]],
-    ).enumerate().map(((i, x)) => (text(fill: tinta2)[#(i + 1)], x)).flatten())
+#slide("7 · Conclusões")[Conclusões][
+  #set text(size: 22pt)
+  #numerada(
+    [*Sim, em parte.* O pequeno típico contratou {t("razao_per_capita", casas=1)} o valor por habitante do médio, e não "muito mais".],
+    [*A diferença vem da quantidade, e não do preço.* O contrato do pequeno não é maior; ele faz {t("razao_contratos_10mil", casas=0)} os contratos por habitante.],
+    [*O método mudou a resposta.* Com a coleta da Etapa 1, a diferença parecia ser de cerca de 5 vezes.],
+    [*A resposta varia por estado.* Em alguns, o pequeno contratou menos que o médio.],
+  )
 ]
 """)
 
-# --- Reserva, para as perguntas ---
+typst(f"""
+#slide("7 · Trabalhos futuros")[Como testar a hipótese de escala][
+  #set text(size: 22pt)
+  #numerada(
+    [Coletar mais meses, para separar a época do ano da diferença entre portes.],
+    [Buscar o preço de cada item, que o endpoint de contratos não traz.],
+    [Testar a compra conjunta com sorteio: municípios pequenos sorteados entram primeiro numa ata conjunta, e os outros servem de comparação.],
+    [Começar por medicamentos e insumos: Compras são {t("num_contratos", "Pequeno", recorte="categoria = 'Compras'")} dos {t("num_contratos", "Pequeno")} registros dos pequenos.],
+  )
+  #v(0.5cm)
+  #caixa[#text(size: 20pt)[Se o preço por item cair sem faltar item, a falta de escala explica a diferença.]]
+]
+""")
+
+# --- Referências ---
+typst("""
+#slide("Referências")[Referências][
+  #set text(size: 16.5pt)
+  #set par(leading: 0.5em, spacing: 0.75em)
+  BRASIL. Lei Complementar nº 141, de 13 de janeiro de 2012. Regulamenta o § 3º do art. 198 da Constituição Federal para dispor sobre os valores mínimos a serem aplicados anualmente em ações e serviços públicos de saúde. Brasília, DF: Presidência da República, 2012.
+
+  BRASIL. Lei nº 14.133, de 1º de abril de 2021. Lei de Licitações e Contratos Administrativos. Brasília, DF: Presidência da República, 2021.
+
+  BRASIL. Portal Nacional de Contratações Públicas. _API de consultas do PNCP_. Brasília, 2026. Disponível em: https://pncp.gov.br/api/consulta. Acesso em: 19 dez. 2026.
+
+  BRUCE, Peter; BRUCE, Andrew. _Practical statistics for data scientists_: 50 essential concepts. Sebastopol: O'Reilly, 2017.
+
+  IBGE. _Sistema IBGE de Recuperação Automática (SIDRA)_: tabela 4709. Rio de Janeiro, 2026. Disponível em: https://apisidra.ibge.gov.br. Acesso em: 4 out. 2026.
+
+  KIMBALL, Ralph; ROSS, Margy. _The data warehouse toolkit_: the definitive guide to dimensional modeling. 3. ed. Indianapolis: Wiley, 2013.
+]
+""")
+
+# --- Encerramento ---
+typst("""
+#pagebreak(weak: true)
+#v(1fr)
+#align(center, text(font: serifa, size: 44pt, weight: "bold", fill: azul_escuro)[Obrigado!])
+#v(0.4cm)
+#align(center, text(size: 24pt, fill: tinta2)[Perguntas?])
+#v(1.2cm)
+#align(center, text(size: 17pt, fill: tinta2)[Código, dados de saída e painel: github.com/pedrossantos94/ATV01_Ciencia_Dados])
+#v(1fr)
+""")
+
+# --- Apêndices, para as perguntas ---
 linhas = []
 for chave, m in CATALOGO["metricas"].items():
     if "base" not in m:
         linhas.append(f'[{m["nome"]}{" (KPI)" if m["kpi"] else ""}], "{formatar(serie.loc[JULHO, chave], chave)}", '
                       f'"{formatar(serie.loc[AGOSTO, chave], chave)}", "{formatar(serie.loc[AGOSTO, chave + "_mom"], chave + "_mom")}"')
-typst("#slide[Reserva: todas as métricas do catálogo][#tabela((1fr, 5.6cm, 5.6cm, 4cm), (left, right, right, right), "
+typst('#slide("Apêndice A")[Todas as métricas do catálogo][#tabela((1fr, 5.6cm, 5.6cm, 4cm), (left, right, right, right), tamanho: 15pt, '
       "[], [julho], [agosto], [variação], " + ", ".join(linhas) + ")]")
 
 NOMES = [("H1", "Valor por habitante, pequeno ÷ médio", 2), ("H2", "Contratos por habitante, pequeno ÷ médio", 1),
@@ -281,7 +440,7 @@ for (hip, nome, casas), chave in zip(NOMES, CHAVES):
     p = "≤ 0,001" if x["p_valor"] == 0 else n(x["p_valor"], 3)
     linhas.append(f'"{hip}", "{nome}", "{n(x["observada"], casas)}", "{n(x["ic_baixo"], casas)} a {n(x["ic_alto"], casas)}", '
                   f'"{n(x["minimo"], 0)}", "{p}", "{x["veredito"]}"')
-typst("#slide[Reserva: as hipóteses na semana guardada][#tabela((1.2cm, 1fr, 2.5cm, 4.7cm, 2.1cm, 2.1cm, 5.2cm), "
+typst('#slide("Apêndice B")[As hipóteses na semana guardada][#tabela((1.2cm, 1fr, 2.5cm, 4.7cm, 2.1cm, 2.1cm, 5.2cm), '
       "(left, left, right, right, right, right, left), tamanho: 14.5pt, [], [comparação], [diferença], [intervalo de 95%], [mínimo], [p], [veredito], "
       + ", ".join(linhas) + ")\n#v(0.4cm)\n#apoio[Mínimo: a menor diferença que mudaria a decisão, escrita antes do cálculo. "
       "Intervalo por bootstrap e p por permutação, com mil sorteios e semente fixa.]]")
@@ -291,6 +450,6 @@ TABELAS = [("fato_contratos", "um contrato publicado"), ("fato_municipio", "um m
            ("dim_municipio", "um município, com população, porte e estado"), ("dim_data", "um dia"),
            ("dim_categoria", "uma categoria de contratação"), ("dim_fornecedor", "um fornecedor")]
 assert {x for x, _ in TABELAS} == set(linhas)
-typst("#slide[Reserva: as tabelas da gold][#tabela((7cm, 1fr, 4cm), (left, left, right), [tabela], [uma linha é], [linhas], "
+typst('#slide("Apêndice C")[As tabelas da camada gold][#tabela((7cm, 1fr, 4cm), (left, left, right), [tabela], [uma linha é], [linhas], '
       + ", ".join(f'"{nome}", "{o_que}", "{n(linhas[nome])}"' for nome, o_que in TABELAS) + ")]")
 ```
